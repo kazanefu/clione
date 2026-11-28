@@ -502,6 +502,56 @@ fn inverse() {
 }
 
 #[test]
+fn root_transform() {
+    let transform = Transform::new(Vec2::new(10.0, 20.0), 0.0, Vec2::ONE);
+
+    let global = GlobalTransform::from_transform(&transform);
+
+    assert_eq!(global.translation(), Vec2::new(10.0, 20.0),);
+}
+
+#[test]
+fn parent_translation() {
+    let parent =
+        GlobalTransform::from_transform(&Transform::from_translation(Vec2::new(10.0, 20.0)));
+
+    let child = Transform::from_translation(Vec2::new(5.0, 3.0));
+
+    let global = GlobalTransform::from_parent(&parent, &child);
+
+    assert_eq!(global.translation(), Vec2::new(15.0, 23.0),);
+}
+
+#[test]
+fn parent_rotation() {
+    let parent = GlobalTransform::from_transform(&Transform::from_rotation(PI / 2.0));
+
+    let child = Transform::from_translation(Vec2::X);
+
+    let global = GlobalTransform::from_parent(&parent, &child);
+
+    let position = global.translation();
+
+    assert!(position.x.abs() < 0.0001);
+    assert!((position.y - 1.0).abs() < 0.0001);
+}
+
+#[test]
+fn inverse_transform_point() {
+    let transform = Transform::new(Vec2::new(10.0, 20.0), 0.5, Vec2::new(2.0, 3.0));
+
+    let global = GlobalTransform::from_transform(&transform);
+
+    let point = Vec2::new(5.0, 8.0);
+    let world = global.transform_point(point);
+
+    let restored = global.inverse_transform_point(world).unwrap();
+
+    assert!((restored.x - point.x).abs() < 0.0001);
+    assert!((restored.y - point.y).abs() < 0.0001);
+}
+
+#[test]
 fn entity_generation_and_component_change_boundaries_are_safe() {
     let mut world = World::new();
     let old = world.spawn();
@@ -564,4 +614,22 @@ fn get_system_id_from_system_and_add_dependency_using_system_id() {
     let second_id = app.system_id(second).unwrap();
     app.add_dependency(first_id, second_id).unwrap().update();
     assert_eq!(app.world().resource::<Vec<u32>>(), Some(&vec![1, 2]));
+}
+
+#[test]
+fn add_child_queues_child_addition() {
+    let mut world = World::new();
+    let parent = world.spawn();
+    let child = world.spawn();
+    world.commands().add_child(parent, child);
+    assert!(world.get::<Children>(parent).is_none());
+    assert!(world.get::<Parent>(child).is_none());
+    world.flush_commands();
+    assert!(world.get::<Children>(parent).is_some());
+    assert!(world.get::<Parent>(child).is_some());
+    let children = world.get::<Children>(parent).unwrap();
+    assert_eq!(children.0.len(), 1);
+    assert_eq!(children.0[0], child);
+    let parent_component = world.get::<Parent>(child).unwrap();
+    assert_eq!(parent_component.0, parent);
 }

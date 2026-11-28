@@ -195,3 +195,10 @@ impl Mul<Vec2> for f32 {
         rhs * self
     }
 }
+
+use crate::math::Vec2i;
+impl From<Vec2i> for Vec2 {
+    fn from(value: Vec2i) -> Self {
+        Self::new(value.x as f32, value.y as f32)
+    }
+}

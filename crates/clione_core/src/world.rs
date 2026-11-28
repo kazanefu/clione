@@ -191,6 +191,37 @@ impl World {
         true
     }
 
+    /// Adds a child entity to a parent entity, updating their Parent and Children components.
+    pub fn add_child(&mut self, parent: Entity, child: Entity) {
+        use crate::{Children, Parent};
+        if !self.is_alive(parent) || !self.is_alive(child) {
+            return;
+        }
+        let parent_type_id = component_type::<Parent>();
+        let child_type_id = component_type::<Children>();
+
+        // Add Parent component to child
+        if !self
+            .locations
+            .get(&child)
+            .is_some_and(|(types, _)| types.contains(&parent_type_id))
+        {
+            self.insert(child, Parent(parent));
+        }
+
+        // Add Children component to parent
+        if !self
+            .locations
+            .get(&parent)
+            .is_some_and(|(types, _)| types.contains(&child_type_id))
+        {
+            self.insert(parent, Children(vec![child]));
+        } else {
+            let children = self.get_mut::<Children>(parent).unwrap();
+            children.0.push(child);
+        }
+    }
+
     /// Inserts or replaces a component, returning an explicit error for a stale entity.
     pub fn try_insert<T: 'static + Send + Sync>(
         &mut self,

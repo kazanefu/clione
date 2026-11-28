@@ -21,6 +21,7 @@ mod assets;
 mod commands;
 mod entity;
 mod events;
+mod hierarchy;
 mod math;
 mod plugin;
 mod query;
@@ -29,6 +30,7 @@ mod state;
 mod storage;
 mod system_param;
 mod time;
+mod transform;
 mod types;
 mod world;
 
@@ -37,8 +39,9 @@ pub use assets::{Assets, Handle};
 pub use commands::Commands;
 pub use entity::Entity;
 pub use events::{Events, MessageReader, MessageWriter, Messages};
+pub use hierarchy::{Children, Parent};
 pub use math::{Affine2, Mat2, Vec2, Vec2i, scalar::*};
-pub use plugin::Plugin;
+pub use plugin::{CorePlugins, Plugin};
 pub use query::{
     Added, Changed, Query, Query2, QueryMut, QueryMutIter, QueryMutSpec, QuerySpec, With, Without,
 };
@@ -49,6 +52,7 @@ pub use schedule::{
 pub use state::State;
 pub use system_param::SystemContext;
 pub use time::{FixedTime, Time, VirtualTime};
+pub use transform::{GlobalTransform, Transform, TransformPlugin};
 pub use types::{
     ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent, Layer,
     Rect, Size, TerminalSize,

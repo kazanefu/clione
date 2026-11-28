@@ -13,3 +13,10 @@ impl Vec2i {
         Self { x, y }
     }
 }
+
+use crate::math::Vec2;
+impl From<Vec2> for Vec2i {
+    fn from(value: Vec2) -> Self {
+        Self::new(value.x as i32, value.y as i32)
+    }
+}
