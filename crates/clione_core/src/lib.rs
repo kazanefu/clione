@@ -17,6 +17,7 @@
 #![warn(missing_docs)]
 
 mod app;
+mod assets;
 mod commands;
 mod entity;
 mod events;
@@ -31,6 +32,7 @@ mod types;
 mod world;
 
 pub use app::{App, AppExit, init_state};
+pub use assets::{Assets, Handle};
 pub use commands::Commands;
 pub use entity::Entity;
 pub use events::{Events, MessageReader, MessageWriter, Messages};

@@ -5,6 +5,8 @@ version = 4
 [[package]]
 name = "clione"
 version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0289a43a3c101398958a460dee4f0acef57c792963a06ec8ad09dcfa7756ba3"
 dependencies = [
  "clione_core 0.1.5",
  "clione_input 0.1.5",
@@ -12,17 +14,12 @@ dependencies = [
 
 [[package]]
 name = "clione"
-version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0289a43a3c101398958a460dee4f0acef57c792963a06ec8ad09dcfa7756ba3"
+version = "0.1.6"
 dependencies = [
- "clione_core 0.1.5 (registry+https://github.com/rust-lang/crates.io-index)",
- "clione_input 0.1.5 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_core 0.1.6",
+ "clione_input 0.1.6",
+ "clione_render",
 ]
-
-[[package]]
-name = "clione_core"
-version = "0.1.5"
 
 [[package]]
 name = "clione_core"
@@ -31,11 +28,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f3b3e4cf2adb0055a9fa0aaa1968e22988883118f17856641c9757ccd6f2ec66"
 
 [[package]]
-name = "clione_input"
-version = "0.1.5"
-dependencies = [
- "clione_core 0.1.5",
-]
+name = "clione_core"
+version = "0.1.6"
 
 [[package]]
 name = "clione_input"
@@ -43,31 +37,37 @@ version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9a204b302bdc45e806c162519b8598e0597a7aa4a69ed38d84e1cbf54af5c148"
 dependencies = [
- "clione_core 0.1.5 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_core 0.1.5",
+]
+
+[[package]]
+name = "clione_input"
+version = "0.1.6"
+dependencies = [
+ "clione_core 0.1.6",
 ]
 
 [[package]]
 name = "clione_render"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
- "clione_core 0.1.5",
- "clione_terminal",
+ "clione_core 0.1.6",
 ]
 
 [[package]]
 name = "clione_terminal"
-version = "0.1.5"
+version = "0.1.6"
 
 [[package]]
 name = "sandbox"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
- "clione 0.1.5",
+ "clione 0.1.6",
 ]
 
 [[package]]
 name = "sandbox_from_published"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
- "clione 0.1.5 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione 0.1.5",
 ]
