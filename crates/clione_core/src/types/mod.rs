@@ -1,31 +1,4 @@
-/// A signed terminal/grid coordinate.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct Point {
-    /// Horizontal coordinate.
-    pub x: i32,
-    /// Vertical coordinate.
-    pub y: i32,
-}
-
-impl Point {
-    /// Creates a point.
-    pub const fn new(x: i32, y: i32) -> Self {
-        Self { x, y }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Vec2 {
-    pub x: f32,
-    pub y: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Transform {
-    pub position: Vec2,
-    pub rotation: f32,
-    pub scale: Vec2,
-}
+use crate::math::Vec2i;
 
 /// A non-negative terminal/grid size.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -47,19 +20,19 @@ impl Size {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Rect {
     /// Top-left position.
-    pub min: Point,
+    pub min: Vec2i,
     /// Extent of the rectangle.
     pub size: Size,
 }
 
 impl Rect {
     /// Creates a rectangle.
-    pub const fn new(min: Point, size: Size) -> Self {
+    pub const fn new(min: Vec2i, size: Size) -> Self {
         Self { min, size }
     }
 
     /// Returns whether a point lies inside the rectangle.
-    pub fn contains(self, point: Point) -> bool {
+    pub fn contains(self, point: Vec2i) -> bool {
         point.x >= self.min.x
             && point.y >= self.min.y
             && point.x < self.min.x + i32::from(self.size.width)
@@ -183,7 +156,7 @@ impl Frame {
     }
 
     /// Sets a cell, returning whether the position was inside the frame.
-    pub fn set(&mut self, point: Point, cell: Cell) -> bool {
+    pub fn set(&mut self, point: Vec2i, cell: Cell) -> bool {
         let Some(index) = self.index(point) else {
             return false;
         };
@@ -192,11 +165,11 @@ impl Frame {
     }
 
     /// Returns a cell at a position.
-    pub fn get(&self, point: Point) -> Option<Cell> {
+    pub fn get(&self, point: Vec2i) -> Option<Cell> {
         self.index(point).map(|index| self.cells[index])
     }
 
-    fn index(&self, point: Point) -> Option<usize> {
+    fn index(&self, point: Vec2i) -> Option<usize> {
         if point.x < 0
             || point.y < 0
             || point.x >= i32::from(self.size.width)

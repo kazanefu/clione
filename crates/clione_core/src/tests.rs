@@ -460,11 +460,45 @@ fn query_with_and_without_filters_select_entities() {
 fn frame_bounds_and_rect_contains_are_deterministic() {
     let size = Size::new(3, 2);
     let mut frame = Frame::new(size);
-    assert!(frame.set(Point::new(2, 1), Cell::new('@')));
-    assert_eq!(frame.get(Point::new(2, 1)), Some(Cell::new('@')));
-    assert!(!frame.set(Point::new(3, 0), Cell::new('x')));
-    assert!(Rect::new(Point::new(1, 1), Size::new(2, 1)).contains(Point::new(2, 1)));
-    assert!(!Rect::new(Point::new(1, 1), Size::new(2, 1)).contains(Point::new(0, 1)));
+    assert!(frame.set(Vec2i::new(2, 1), Cell::new('@')));
+    assert_eq!(frame.get(Vec2i::new(2, 1)), Some(Cell::new('@')));
+    assert!(!frame.set(Vec2i::new(3, 0), Cell::new('x')));
+    assert!(Rect::new(Vec2i::new(1, 1), Size::new(2, 1)).contains(Vec2i::new(2, 1)));
+    assert!(!Rect::new(Vec2i::new(1, 1), Size::new(2, 1)).contains(Vec2i::new(0, 1)));
+}
+
+#[test]
+fn vector_operations() {
+    let a = Vec2::new(3.0, 4.0);
+    let b = Vec2::new(1.0, 2.0);
+
+    assert_eq!(a + b, Vec2::new(4.0, 6.0));
+    assert_eq!(a - b, Vec2::new(2.0, 2.0));
+    assert_eq!(a.dot(b), 11.0);
+    assert_eq!(a.cross(b), 2.0);
+    assert_eq!(a.length(), 5.0);
+}
+
+#[test]
+fn rotation() {
+    let matrix = Mat2::from_angle(core::f32::consts::FRAC_PI_2);
+
+    let result = matrix * Vec2::X;
+
+    assert!(result.x.abs() < 0.0001);
+    assert!((result.y - 1.0).abs() < 0.0001);
+}
+
+#[test]
+fn inverse() {
+    let matrix = Mat2::from_scale(Vec2::new(2.0, 4.0));
+
+    let inverse = matrix.inverse().unwrap();
+
+    let result = inverse * (matrix * Vec2::new(3.0, 5.0));
+
+    assert!((result.x - 3.0).abs() < 0.0001);
+    assert!((result.y - 5.0).abs() < 0.0001);
 }
 
 #[test]

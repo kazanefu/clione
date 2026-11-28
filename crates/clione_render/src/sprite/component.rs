@@ -4,7 +4,7 @@ use clione_core::*;
 /// A sprite is a collection of cells that can be rendered.
 pub struct Sprite {
     pub priority: i32,
-    pub center: Point,
+    pub center: Vec2i,
     pub image: Handle<ImageSource>,
 }
 
@@ -12,7 +12,7 @@ impl Default for Sprite {
     fn default() -> Self {
         Self {
             priority: 0,
-            center: Point::default(),
+            center: Vec2i::default(),
             image: Handle::<ImageSource>::default(),
         }
     }
@@ -31,7 +31,7 @@ impl Sprite {
     }
 
     /// set center, and return self for method chaining
-    pub fn with_center(mut self, center: Point) -> Self {
+    pub fn with_center(mut self, center: Vec2i) -> Self {
         self.center = center;
         self
     }
