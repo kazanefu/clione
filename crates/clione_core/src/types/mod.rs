@@ -74,7 +74,7 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
-            glyph: Some(' '),
+            glyph: None,
             foreground: Color::Default,
             background: Color::Default,
         }
@@ -126,7 +126,7 @@ impl Cell {
 }
 
 /// A z-order used by render systems.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Layer(pub i16);
 
 /// A terminal frame made of cells.
@@ -168,8 +168,8 @@ impl Frame {
     pub fn get(&self, point: Vec2i) -> Option<Cell> {
         self.index(point).map(|index| self.cells[index])
     }
-
-    fn index(&self, point: Vec2i) -> Option<usize> {
+    /// Returns the index of a cell at a position, or `None` if the position is outside the frame.
+    pub fn index(&self, point: Vec2i) -> Option<usize> {
         if point.x < 0
             || point.y < 0
             || point.x >= i32::from(self.size.width)
@@ -178,6 +178,57 @@ impl Frame {
             return None;
         }
         Some(point.y as usize * usize::from(self.size.width) + point.x as usize)
+    }
+}
+
+/// A frame with the order of rendered layers.
+pub struct OutputFrame {
+    /// The frame to be rendered.
+    pub frame: Frame,
+    /// The order of rendered layers. Each tuple contains camera_order and object_priority.
+    pub rendered_order: Vec<(i32, i32)>,
+}
+
+impl OutputFrame {
+    /// Creates a new output frame with the given size.
+    pub fn new(size: Size) -> Self {
+        Self {
+            frame: Frame::new(size),
+            rendered_order: vec![(i32::MIN, i32::MIN); size.width as usize * size.height as usize],
+        }
+    }
+
+    /// Refreshes the rendered order, clearing it for the next frame.
+    pub fn refresh_rendered_order(&mut self) {
+        self.rendered_order.fill((i32::MIN, i32::MIN));
+    }
+
+    /// Clears the frame and refreshes the rendered order.
+    pub fn clear(&mut self) {
+        self.frame.clear();
+        self.refresh_rendered_order();
+    }
+
+    /// Sets a cell at a position with a layer and priority, returning whether the position was inside the frame.
+    pub fn set(
+        &mut self,
+        point: Vec2i,
+        cell: Cell,
+        camera_order: i32,
+        object_priority: i32,
+    ) -> bool {
+        let Some(index) = self.frame.index(point) else {
+            return false;
+        };
+        let (existing_camera_order, existing_sprite_priority) = self.rendered_order[index];
+        if camera_order > existing_camera_order
+            || (camera_order == existing_camera_order
+                && object_priority >= existing_sprite_priority)
+        {
+            self.frame.cells[index] = cell;
+            self.rendered_order[index] = (camera_order, object_priority);
+        }
+        true
     }
 }
 

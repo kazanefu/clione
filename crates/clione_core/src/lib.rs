@@ -55,7 +55,7 @@ pub use time::{FixedTime, Time, VirtualTime};
 pub use transform::{GlobalTransform, Transform, TransformPlugin};
 pub use types::{
     ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent, Layer,
-    Rect, Size, TerminalSize,
+    OutputFrame, Rect, Size, TerminalSize,
 };
 pub use world::{World, WorldError};
 

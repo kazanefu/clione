@@ -3,8 +3,14 @@ use clione_core::*;
 
 /// A sprite is a collection of cells that can be rendered.
 pub struct Sprite {
+    /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     pub priority: i32,
-    pub center: Vec2i,
+    /// The layer of the sprite. cameras can render specific layers.
+    pub layer: Layer,
+    /// The center of the sprite. This is the point that will be used as the origin when rendering the sprite.
+    /// (0, 0) is the top-left corner of the sprite, and (width, height) is the bottom-right corner of the sprite.
+    pub center: Vec2,
+    /// The image of the sprite. This is the collection of cells that will be rendered.
     pub image: Handle<ImageSource>,
 }
 
@@ -12,7 +18,8 @@ impl Default for Sprite {
     fn default() -> Self {
         Self {
             priority: 0,
-            center: Vec2i::default(),
+            center: Vec2::default(),
+            layer: Layer(0),
             image: Handle::<ImageSource>::default(),
         }
     }
@@ -31,7 +38,7 @@ impl Sprite {
     }
 
     /// set center, and return self for method chaining
-    pub fn with_center(mut self, center: Vec2i) -> Self {
+    pub fn with_center(mut self, center: Vec2) -> Self {
         self.center = center;
         self
     }
