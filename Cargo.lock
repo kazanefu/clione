@@ -4,18 +4,9 @@ version = 4
 
 [[package]]
 name = "clione"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1beedbd165cc50e7e9cb3a37c79539040fed5dd1394a8cfdcbefdfcec4b44c1f"
-dependencies = [
- "clione_core 0.1.7",
- "clione_input 0.1.7",
- "clione_render 0.1.7",
-]
-
-[[package]]
-name = "clione"
 version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfde61437babbc5173f357b28b51e07dbcb916347fbdcff04e21539e85ff48c"
 dependencies = [
  "clione_core 0.1.8",
  "clione_input 0.1.8",
@@ -23,61 +14,70 @@ dependencies = [
 ]
 
 [[package]]
-name = "clione_core"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9a33c4dd227a67b817dd013bdb7492e0f40f74babfb3000b3e230723fc3c209"
+name = "clione"
+version = "0.1.9"
+dependencies = [
+ "clione_core 0.1.9",
+ "clione_input 0.1.9",
+ "clione_render 0.1.9",
+]
 
 [[package]]
 name = "clione_core"
 version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce3a5a54b7f80760f0581a6cb26ad519a5020caddab428388922331103d0c10a"
+
+[[package]]
+name = "clione_core"
+version = "0.1.9"
 
 [[package]]
 name = "clione_input"
-version = "0.1.7"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "577c53f9d3c56168571766eb8d95104a921cb21d1289febf29eb8070405e65fc"
+checksum = "fc2464d1a681afdc043ccb222279104af8e5425da47ac3d4e6730b76f31caa9d"
 dependencies = [
- "clione_core 0.1.7",
+ "clione_core 0.1.8",
 ]
 
 [[package]]
 name = "clione_input"
+version = "0.1.9"
+dependencies = [
+ "clione_core 0.1.9",
+]
+
+[[package]]
+name = "clione_render"
 version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a24252cb00b51f7b1e8ea6d06979d548bd744e3648d1a8334012a97e212f2485"
 dependencies = [
  "clione_core 0.1.8",
 ]
 
 [[package]]
 name = "clione_render"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ee2258eeea3faf4e2d2402e7074ddfe5a39f8bfca4404a64964e80a8d555560"
+version = "0.1.9"
 dependencies = [
- "clione_core 0.1.7",
-]
-
-[[package]]
-name = "clione_render"
-version = "0.1.8"
-dependencies = [
- "clione_core 0.1.8",
+ "clione_core 0.1.9",
 ]
 
 [[package]]
 name = "clione_terminal"
-version = "0.1.8"
+version = "0.1.9"
 
 [[package]]
 name = "sandbox"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
- "clione 0.1.8",
+ "clione 0.1.9",
 ]
 
 [[package]]
 name = "sandbox_from_published"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
- "clione 0.1.7",
+ "clione 0.1.8",
 ]

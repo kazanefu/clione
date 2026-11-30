@@ -71,12 +71,13 @@ image"#,
 #[test]
 fn write_to_output_frame() {
     let mut app = App::new();
-    app.add_plugins(DefaultRenderPlugin {
-        output_frame_size: Size {
-            width: 10,
-            height: 3,
-        },
-    });
+    app.add_plugins(CorePlugins)
+        .add_plugins(DefaultRenderPlugin {
+            output_frame_size: Size {
+                width: 10,
+                height: 3,
+            },
+        });
     app.add_systems(ScheduleStage::Startup, |ctx: &mut SystemContext| {
         let Some(assets) = ctx.resource_mut::<Assets<&'static str, ImageSource>>() else {
             panic!("Assets resource not found");

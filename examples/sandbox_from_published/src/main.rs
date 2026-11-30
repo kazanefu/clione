@@ -1,3 +1,5 @@
+use std::io::Write;
+
 use clione::{clione_render::Camera, prelude::*};
 
 // components
@@ -16,7 +18,7 @@ fn main() {
     println!("Hello, clione!");
     let mut app = App::new();
     app.add_plugins(DefaultPlugin {
-        output_frame_size: Size::new(20, 20),
+        output_frame_size: Size::new(100, 40),
     })
     .add_plugins(GamePlugin)
     .run();
@@ -27,7 +29,10 @@ struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
-        let player_image = Image::from_raw_text(r#"@"#);
+        let player_image = Image::from_raw_text(
+            r#"@@
+@@"#,
+        );
         let mut image_source_assets = Assets::<&'static str, ImageSource>::new();
         image_source_assets.insert("player", ImageSource::Single(player_image));
         app.add_systems(ScheduleStage::Startup, setup_game)
@@ -64,17 +69,24 @@ fn setup_game(ctx: &mut SystemContext) {
         panic!("Player image not found in assets");
     };
 
+    let player_parent = ctx.spawn();
+    commands.insert(
+        player_parent,
+        Transform::from_translation(Vec2::new(50.0, 20.0)),
+    );
     let player = ctx.spawn();
     let player_sprite = Sprite::from_image(player_image_handle.clone());
 
     commands.insert(player, Player);
-    commands.insert(player, Hp(100));
+    commands.insert(player, Hp(10000));
     commands.insert(player, player_sprite);
-    commands.insert(player, Transform::from_translation(Vec2::ZERO));
+    commands.insert(player, Transform::from_translation(Vec2::X * 10.0));
+
+    commands.add_child(player_parent, player);
 
     let enemy = ctx.spawn();
     commands.insert(enemy, Enemy);
-    commands.insert(enemy, Hp(50));
+    commands.insert(enemy, Hp(500));
 
     let camera = ctx.spawn();
     ctx.commands().insert(
@@ -85,8 +97,8 @@ fn setup_game(ctx: &mut SystemContext) {
             target_rect: Rect {
                 min: Vec2i::new(0, 0),
                 size: Size {
-                    width: 20,
-                    height: 20,
+                    width: 100,
+                    height: 40,
                 },
             },
             ..Default::default()
@@ -104,38 +116,52 @@ fn update(ctx: &mut SystemContext) {
             continue;
         };
         hp.0 -= 1;
-        println!("Player HP: {}", hp.0);
-        transform.translate(Vec2::splat(0.1));
+        // println!("Player HP: {}", hp.0);
+        transform.translate(Vec2::X * 0.01);
     }
     for (e, _) in enemy_query.iter() {
         let Some(hp) = hp_query.get_mut(e) else {
             continue;
         };
         hp.0 -= 2;
-        println!("Enemy HP: {}", hp.0);
+        // println!("Enemy HP: {}", hp.0);
     }
 }
 
+use std::io;
+
 fn render(ctx: &mut SystemContext) {
     let output_frame = ctx.resource::<OutputFrame>().unwrap();
+    let stdout = io::stdout();
+    let mut stdout = stdout.lock();
+
+    // カーソルを左上に移動
+    write!(stdout, "\x1b[H").unwrap();
+
     for y in 0..output_frame.frame.size().height {
         for x in 0..output_frame.frame.size().width {
             let Some(cell) = output_frame.frame.get(Vec2i::new(x as i32, y as i32)) else {
                 continue;
             };
-            print!("{}", cell.glyph.unwrap_or(' '));
+
+            write!(stdout, "{}", cell.glyph.unwrap_or(' ')).unwrap();
         }
-        println!();
+
+        if y + 1 < output_frame.frame.size().height {
+            write!(stdout, "\r\n").unwrap();
+        }
     }
+
+    stdout.flush().unwrap();
 }
 
 // Checks if the player is dead and sends a message if so.
 fn check_player_death(ctx: &mut SystemContext) {
     let mut player_query = ctx.query_mut::<(&Hp, &Player)>();
     let mut message_writer = ctx.message_writer::<PlayerDead>();
-    for (entity, (hp, _)) in player_query.iter_mut() {
+    for (_entity, (hp, _)) in player_query.iter_mut() {
         if hp.0 <= 0 {
-            println!("Player {:?} is dead!", entity);
+            // println!("Player {:?} is dead!", entity);
             message_writer.write(PlayerDead);
         }
     }
@@ -147,7 +173,7 @@ fn check_enemy_death(ctx: &mut SystemContext) {
     let mut message_writer = ctx.message_writer::<EnemyKilled>();
     for (entity, (hp, _)) in enemy_query.iter_mut() {
         if hp.0 <= 0 {
-            println!("Enemy {:?} is dead!", entity);
+            // println!("Enemy {:?} is dead!", entity);
             message_writer.write(EnemyKilled(entity));
         }
     }
@@ -158,7 +184,7 @@ fn handle_player_death(ctx: &mut SystemContext) {
     let mut message_reader = ctx.message_reader::<PlayerDead>().unwrap();
     let app_exit = ctx.resource_mut::<AppExit>().unwrap();
     for _ in message_reader.read() {
-        println!("Handling player death...");
+        // println!("Handling player death...");
         app_exit.request();
     }
 }
@@ -169,10 +195,10 @@ fn handle_enemy_death(ctx: &mut SystemContext) {
     let kill_count = ctx.resource_mut::<KillCount>().unwrap();
     let commands = ctx.commands();
     for message in message_reader.read() {
-        println!("Handling enemy death...");
+        // println!("Handling enemy death...");
         commands.despawn(message.0);
         kill_count.0 += 1;
-        println!("Total enemies killed: {}", kill_count.0);
+        // println!("Total enemies killed: {}", kill_count.0);
         let new_enemy = ctx.spawn();
         commands.insert(new_enemy, Enemy);
         commands.insert(new_enemy, Hp(50));

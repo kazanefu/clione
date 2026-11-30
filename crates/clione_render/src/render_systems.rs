@@ -1,23 +1,23 @@
-use clione_core::{OutputFrame, SystemContext, Transform, Vec2i};
+use clione_core::{GlobalTransform, OutputFrame, SystemContext, Vec2i};
 
 use crate::*;
 
 pub fn render_sprite(ctx: &mut SystemContext) {
-    let sprite_query = ctx.query::<(&Transform, &Sprite)>();
-    let camera_query = ctx.query::<(&Transform, &Camera)>();
+    let sprite_query = ctx.query::<(&GlobalTransform, &Sprite)>();
+    let camera_query = ctx.query::<(&GlobalTransform, &Camera)>();
     let output_frame = ctx
         .resource_mut::<OutputFrame>()
         .expect("OutputFrame not found");
     output_frame.clear();
     for (_, (camera_transform, camera)) in camera_query.iter() {
         let camera_right_bottom_in_frame = camera.target_rect.min + camera.target_rect.size.into();
-        let camera_pos = camera_transform.translation;
+        let camera_pos = camera_transform.translation();
         let camera_left_top = camera_pos - camera.center;
         for (_, (sprite_transform, sprite)) in sprite_query.iter() {
             if !camera.layer.contains(&sprite.layer) {
                 continue;
             }
-            let sprite_pos = sprite_transform.translation;
+            let sprite_pos = sprite_transform.translation();
             let sprite_left_top = sprite_pos - sprite.center;
             let relative_sprite_pos: Vec2i = (sprite_left_top - camera_left_top).into();
             let sprite_size = sprite.image.asset.size();
