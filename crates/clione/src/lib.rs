@@ -29,12 +29,12 @@ pub mod prelude {
     pub use crate::{
         Added, Affine2, App, AppExit, Assets, ButtonState, Cell, Changed, Color, Commands,
         DefaultPlugin, Entity, Events, FixedTime, Frame, GlobalTransform, Handle, Image,
-        ImageAtlas, InputEvent, InputMode, InputPlugin, InputSettings, InputState,
+        ImageAtlas, ImageSource, InputEvent, InputMode, InputPlugin, InputSettings, InputState,
         IntoScheduleTarget, Key, KeyCode, KeyCodeSupport, KeyboardEvent, KeyboardInput, Layer,
         Mat2, MessageReader, MessageWriter, Messages, OnEnter, OnEvent, OnExit, OnMessage,
         OutputFrame, ParamSystem, Plugin, Query, Query2, QueryMut, QueryMutIter, QueryMutSpec,
-        QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError, ScheduleStage, Size, State,
-        System, SystemContext, SystemId, TerminalCapabilities, TerminalSize, TextInput, Time,
-        Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
+        QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError, ScheduleStage, Size, Sprite,
+        State, System, SystemContext, SystemId, TerminalCapabilities, TerminalSize, TextInput,
+        Time, Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
     };
 }
