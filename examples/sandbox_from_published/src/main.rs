@@ -5,6 +5,7 @@ use clione::{clione_render::Camera, prelude::*};
 // components
 struct Hp(u32);
 struct Player;
+struct PlayerParent;
 struct Enemy;
 
 // messages
@@ -41,6 +42,7 @@ impl Plugin for GamePlugin {
             .insert_resource(KillCount(0))
             .insert_resource(image_source_assets)
             .add_systems(ScheduleStage::Update, update)
+            .add_systems(ScheduleStage::Update, rotate_player)
             .add_systems(ScheduleStage::Update, check_player_death)
             .add_systems(ScheduleStage::Update, check_enemy_death)
             .add_systems(ScheduleStage::Update, handle_player_death)
@@ -74,6 +76,7 @@ fn setup_game(ctx: &mut SystemContext) {
         player_parent,
         Transform::from_translation(Vec2::new(50.0, 20.0)),
     );
+    commands.insert(player_parent, PlayerParent);
     let player = ctx.spawn();
     let player_sprite = Sprite::from_image(player_image_handle.clone());
 
@@ -110,6 +113,8 @@ fn setup_game(ctx: &mut SystemContext) {
 fn update(ctx: &mut SystemContext) {
     let mut hp_query = ctx.query_mut::<&mut Hp>();
     let mut player_query = ctx.query_mut::<(&mut Transform, With<Player>)>();
+    let time = ctx.resource::<Time>().unwrap();
+    let delta_time = time.delta().as_secs_f32();
     let enemy_query = ctx.query::<With<Enemy>>();
     for (e, (transform, _)) in player_query.iter_mut() {
         let Some(hp) = hp_query.get_mut(e) else {
@@ -117,7 +122,7 @@ fn update(ctx: &mut SystemContext) {
         };
         hp.0 -= 1;
         // println!("Player HP: {}", hp.0);
-        transform.translate(Vec2::X * 0.01);
+        transform.translate(Vec2::X * delta_time * 2.0);
     }
     for (e, _) in enemy_query.iter() {
         let Some(hp) = hp_query.get_mut(e) else {
@@ -125,6 +130,16 @@ fn update(ctx: &mut SystemContext) {
         };
         hp.0 -= 2;
         // println!("Enemy HP: {}", hp.0);
+    }
+}
+
+// rotate player around the center of the screen
+fn rotate_player(ctx: &mut SystemContext) {
+    let mut player_query = ctx.query_mut::<(&mut Transform, With<PlayerParent>)>();
+    let time = ctx.resource::<Time>().unwrap();
+    for (_, (transform, _)) in player_query.iter_mut() {
+        let rotation_speed = 3.0;
+        transform.rotate(rotation_speed * time.delta().as_secs_f32());
     }
 }
 
