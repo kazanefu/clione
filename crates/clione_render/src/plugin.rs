@@ -12,6 +12,9 @@ impl Plugin for DefaultRenderPlugin {
     fn build(&self, app: &mut clione_core::App) {
         app.insert_resource(Assets::<&'static str, ImageSource>::new());
         app.insert_resource(clione_core::OutputFrame::new(self.output_frame_size));
-        app.add_systems(ScheduleStage::Render, crate::render_systems::render_sprite);
+        app.add_systems(
+            ScheduleStage::RenderPrepare,
+            crate::render_systems::render_sprite,
+        );
     }
 }

@@ -1,4 +1,4 @@
-use clione::prelude::*;
+use clione::{clione_render::Camera, prelude::*};
 
 // components
 struct Hp(u32);
@@ -15,7 +15,11 @@ struct KillCount(u32);
 fn main() {
     println!("Hello, clione!");
     let mut app = App::new();
-    app.add_plugins(InputPlugin).add_plugins(GamePlugin).run();
+    app.add_plugins(DefaultPlugin {
+        output_frame_size: Size::new(20, 20),
+    })
+    .add_plugins(GamePlugin)
+    .run();
 }
 
 // A plugin that sets up the game world and systems.
@@ -23,15 +27,20 @@ struct GamePlugin;
 
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
+        let player_image = Image::from_raw_text(r#"@"#);
+        let mut image_source_assets = Assets::<&'static str, ImageSource>::new();
+        image_source_assets.insert("player", ImageSource::Single(player_image));
         app.add_systems(ScheduleStage::Startup, setup_game)
             .add_message::<PlayerDead>()
             .add_message::<EnemyKilled>()
             .insert_resource(KillCount(0))
+            .insert_resource(image_source_assets)
             .add_systems(ScheduleStage::Update, update)
             .add_systems(ScheduleStage::Update, check_player_death)
             .add_systems(ScheduleStage::Update, check_enemy_death)
             .add_systems(ScheduleStage::Update, handle_player_death)
-            .add_systems(ScheduleStage::Update, handle_enemy_death);
+            .add_systems(ScheduleStage::Update, handle_enemy_death)
+            .add_systems(ScheduleStage::Render, render);
         let check_player_death_system_id = app.system_id(check_player_death).expect("not found");
         let handle_player_death_system_id = app.system_id(handle_player_death).expect("not found");
         app.add_dependency(check_player_death_system_id, handle_player_death_system_id)
@@ -48,27 +57,55 @@ impl Plugin for GamePlugin {
 // Sets up the game world with a player and an enemy.
 fn setup_game(ctx: &mut SystemContext) {
     let commands = ctx.commands();
+    let Some(player_image_handle) = ctx
+        .resource::<Assets<&'static str, ImageSource>>()
+        .and_then(|assets| assets.get(&"player"))
+    else {
+        panic!("Player image not found in assets");
+    };
 
     let player = ctx.spawn();
+    let player_sprite = Sprite::from_image(player_image_handle.clone());
 
     commands.insert(player, Player);
     commands.insert(player, Hp(100));
+    commands.insert(player, player_sprite);
+    commands.insert(player, Transform::from_translation(Vec2::ZERO));
 
     let enemy = ctx.spawn();
     commands.insert(enemy, Enemy);
     commands.insert(enemy, Hp(50));
+
+    let camera = ctx.spawn();
+    ctx.commands().insert(
+        camera,
+        Camera {
+            order: 0,
+            is_active: true,
+            target_rect: Rect {
+                min: Vec2i::new(0, 0),
+                size: Size {
+                    width: 20,
+                    height: 20,
+                },
+            },
+            ..Default::default()
+        },
+    );
+    commands.insert(camera, Transform::from_translation(Vec2::ZERO));
 }
 // Updates the HP of the player and enemy each tick.
 fn update(ctx: &mut SystemContext) {
     let mut hp_query = ctx.query_mut::<&mut Hp>();
-    let player_query = ctx.query::<With<Player>>();
+    let mut player_query = ctx.query_mut::<(&mut Transform, With<Player>)>();
     let enemy_query = ctx.query::<With<Enemy>>();
-    for (e, _) in player_query.iter() {
+    for (e, (transform, _)) in player_query.iter_mut() {
         let Some(hp) = hp_query.get_mut(e) else {
             continue;
         };
         hp.0 -= 1;
         println!("Player HP: {}", hp.0);
+        transform.translate(Vec2::splat(0.1));
     }
     for (e, _) in enemy_query.iter() {
         let Some(hp) = hp_query.get_mut(e) else {
@@ -76,6 +113,19 @@ fn update(ctx: &mut SystemContext) {
         };
         hp.0 -= 2;
         println!("Enemy HP: {}", hp.0);
+    }
+}
+
+fn render(ctx: &mut SystemContext) {
+    let output_frame = ctx.resource::<OutputFrame>().unwrap();
+    for y in 0..output_frame.frame.size().height {
+        for x in 0..output_frame.frame.size().width {
+            let Some(cell) = output_frame.frame.get(Vec2i::new(x as i32, y as i32)) else {
+                continue;
+            };
+            print!("{}", cell.glyph.unwrap_or(' '));
+        }
+        println!();
     }
 }
 
