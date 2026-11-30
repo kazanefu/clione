@@ -2,7 +2,8 @@ use crate::prelude::*;
 
 /// A default plugin that adds the core, render, and input plugins to the app.
 pub struct DefaultPlugin {
-    output_frame_size: Size,
+    /// The output frame size for the default plugin.
+    pub output_frame_size: Size,
 }
 
 impl Plugin for DefaultPlugin {
