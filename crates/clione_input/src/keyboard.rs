@@ -22,10 +22,13 @@ pub struct KeyboardInput {
 
 /// A trait for types that can be used to identify keys in the `KeyboardInput` struct. This trait allows for checking the state of keys using different key representations, such as `KeyCode` and `Key`.
 pub trait KeyIdentifier {
+    /// Returns whether the key is currently pressed.
     fn pressed(&self, keyboard_input: &KeyboardInput) -> bool;
+    /// Returns whether the key was pressed during this frame.
     fn just_pressed(&self, keyboard_input: &KeyboardInput) -> bool;
+    /// Returns whether the key was released during this frame.
     fn just_released(&self, keyboard_input: &KeyboardInput) -> bool;
-
+    /// Returns the current state of the key as an `InputState`.
     fn state(&self, input: &KeyboardInput) -> InputState {
         if self.just_pressed(input) {
             InputState::JustPressed
