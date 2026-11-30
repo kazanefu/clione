@@ -1,18 +1,4 @@
-/// A signed terminal/grid coordinate.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct Point {
-    /// Horizontal coordinate.
-    pub x: i32,
-    /// Vertical coordinate.
-    pub y: i32,
-}
-
-impl Point {
-    /// Creates a point.
-    pub const fn new(x: i32, y: i32) -> Self {
-        Self { x, y }
-    }
-}
+use crate::math::Vec2i;
 
 /// A non-negative terminal/grid size.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -34,19 +20,19 @@ impl Size {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Rect {
     /// Top-left position.
-    pub min: Point,
+    pub min: Vec2i,
     /// Extent of the rectangle.
     pub size: Size,
 }
 
 impl Rect {
     /// Creates a rectangle.
-    pub const fn new(min: Point, size: Size) -> Self {
+    pub const fn new(min: Vec2i, size: Size) -> Self {
         Self { min, size }
     }
 
     /// Returns whether a point lies inside the rectangle.
-    pub fn contains(self, point: Point) -> bool {
+    pub fn contains(self, point: Vec2i) -> bool {
         point.x >= self.min.x
             && point.y >= self.min.y
             && point.x < self.min.x + i32::from(self.size.width)
@@ -88,7 +74,7 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
-            glyph: Some(' '),
+            glyph: None,
             foreground: Color::Default,
             background: Color::Default,
         }
@@ -140,7 +126,7 @@ impl Cell {
 }
 
 /// A z-order used by render systems.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Layer(pub i16);
 
 /// A terminal frame made of cells.
@@ -170,7 +156,7 @@ impl Frame {
     }
 
     /// Sets a cell, returning whether the position was inside the frame.
-    pub fn set(&mut self, point: Point, cell: Cell) -> bool {
+    pub fn set(&mut self, point: Vec2i, cell: Cell) -> bool {
         let Some(index) = self.index(point) else {
             return false;
         };
@@ -179,11 +165,11 @@ impl Frame {
     }
 
     /// Returns a cell at a position.
-    pub fn get(&self, point: Point) -> Option<Cell> {
+    pub fn get(&self, point: Vec2i) -> Option<Cell> {
         self.index(point).map(|index| self.cells[index])
     }
-
-    fn index(&self, point: Point) -> Option<usize> {
+    /// Returns the index of a cell at a position, or `None` if the position is outside the frame.
+    pub fn index(&self, point: Vec2i) -> Option<usize> {
         if point.x < 0
             || point.y < 0
             || point.x >= i32::from(self.size.width)
@@ -192,6 +178,57 @@ impl Frame {
             return None;
         }
         Some(point.y as usize * usize::from(self.size.width) + point.x as usize)
+    }
+}
+
+/// A frame with the order of rendered layers.
+pub struct OutputFrame {
+    /// The frame to be rendered.
+    pub frame: Frame,
+    /// The order of rendered layers. Each tuple contains camera_order and object_priority.
+    pub rendered_order: Vec<(i32, i32)>,
+}
+
+impl OutputFrame {
+    /// Creates a new output frame with the given size.
+    pub fn new(size: Size) -> Self {
+        Self {
+            frame: Frame::new(size),
+            rendered_order: vec![(i32::MIN, i32::MIN); size.width as usize * size.height as usize],
+        }
+    }
+
+    /// Refreshes the rendered order, clearing it for the next frame.
+    pub fn refresh_rendered_order(&mut self) {
+        self.rendered_order.fill((i32::MIN, i32::MIN));
+    }
+
+    /// Clears the frame and refreshes the rendered order.
+    pub fn clear(&mut self) {
+        self.frame.clear();
+        self.refresh_rendered_order();
+    }
+
+    /// Sets a cell at a position with a layer and priority, returning whether the position was inside the frame.
+    pub fn set(
+        &mut self,
+        point: Vec2i,
+        cell: Cell,
+        camera_order: i32,
+        object_priority: i32,
+    ) -> bool {
+        let Some(index) = self.frame.index(point) else {
+            return false;
+        };
+        let (existing_camera_order, existing_sprite_priority) = self.rendered_order[index];
+        if camera_order > existing_camera_order
+            || (camera_order == existing_camera_order
+                && object_priority >= existing_sprite_priority)
+        {
+            self.frame.cells[index] = cell;
+            self.rendered_order[index] = (camera_order, object_priority);
+        }
+        true
     }
 }
 

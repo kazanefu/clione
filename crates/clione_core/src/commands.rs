@@ -46,6 +46,13 @@ impl Commands {
         }));
     }
 
+    /// Queues the addition of a child entity to a parent entity.
+    pub fn add_child(&mut self, parent: Entity, child: Entity) {
+        self.queued.push(Box::new(move |world| {
+            world.add_child(parent, child);
+        }));
+    }
+
     /// Queues removal of a component.
     pub fn remove<T: 'static + Send + Sync>(&mut self, entity: Entity) {
         self.queued.push(Box::new(move |world| {

@@ -249,16 +249,18 @@ pub enum ScheduleStage {
     PreInput = 1,
     /// Translates external input into game intent.
     Input = 2,
+    /// Runs before the update phase.
+    PreUpdate = 3,
     /// Runs simulation and game rules.
-    Update = 3,
+    Update = 4,
     /// Runs zero or more times per frame at a fixed timestep.
-    FixedUpdate = 4,
+    FixedUpdate = 5,
     /// Applies cleanup and deferred structural changes.
-    PostUpdate = 5,
+    PostUpdate = 6,
     /// Builds render data from the world.
-    RenderPrepare = 6,
+    RenderPrepare = 7,
     /// Emits render data to the terminal.
-    Render = 7,
+    Render = 8,
 }
 
 impl fmt::Display for ScheduleStage {
@@ -267,6 +269,7 @@ impl fmt::Display for ScheduleStage {
             Self::Startup => "Startup",
             Self::PreInput => "PreInput",
             Self::Input => "Input",
+            Self::PreUpdate => "PreUpdate",
             Self::Update => "Update",
             Self::FixedUpdate => "FixedUpdate",
             Self::PostUpdate => "PostUpdate",
@@ -649,13 +652,14 @@ impl Schedule {
 }
 
 impl ScheduleStage {
-    const TICK: [Self; 6] = [
+    const TICK: [Self; 7] = [
         Self::PreInput,
         Self::Input,
+        Self::PreUpdate,
         Self::Update,
         Self::PostUpdate,
         Self::RenderPrepare,
         Self::Render,
     ];
-    const COUNT: usize = 8;
+    const COUNT: usize = 9;
 }

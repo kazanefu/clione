@@ -1,0 +1,95 @@
+use crate::math::{Affine2, Vec2};
+
+/// Represents the local position, rotation and scale of an entity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transform {
+    /// Position relative to the parent.
+    pub translation: Vec2,
+
+    /// Rotation relative to the parent, in radians.
+    pub rotation: f32,
+
+    /// Scale relative to the parent.
+    pub scale: Vec2,
+}
+
+impl Transform {
+    /// The identity transform, with no translation, rotation or scale.
+    pub const IDENTITY: Self = Self {
+        translation: Vec2::ZERO,
+        rotation: 0.0,
+        scale: Vec2::ONE,
+    };
+
+    /// Creates a new transform with the given translation, rotation and scale.
+    pub const fn new(translation: Vec2, rotation: f32, scale: Vec2) -> Self {
+        Self {
+            translation,
+            rotation,
+            scale,
+        }
+    }
+
+    /// Creates a transform with only a translation.
+    pub fn from_translation(translation: Vec2) -> Self {
+        Self {
+            translation,
+            ..Self::IDENTITY
+        }
+    }
+
+    /// Creates a transform with only a rotation.
+    pub fn from_rotation(rotation: f32) -> Self {
+        Self {
+            rotation,
+            ..Self::IDENTITY
+        }
+    }
+
+    /// Creates a transform with only a scale.
+    pub fn from_scale(scale: Vec2) -> Self {
+        Self {
+            scale,
+            ..Self::IDENTITY
+        }
+    }
+
+    /// Moves the entity in its parent's coordinate space.
+    pub fn translate(&mut self, translation: Vec2) -> &mut Self {
+        self.translation += translation;
+        self
+    }
+
+    /// Rotates the entity relative to its parent.
+    pub fn rotate(&mut self, rotation: f32) -> &mut Self {
+        self.rotation += rotation;
+        self
+    }
+
+    /// Multiplies the current scale component-wise.
+    pub fn scale_by(&mut self, scale: Vec2) -> &mut Self {
+        self.scale = self.scale.component_mul(scale);
+        self
+    }
+
+    /// Returns the local affine transformation.
+    pub fn compute_affine(&self) -> Affine2 {
+        Affine2::from_scale_rotation_translation(self.scale, self.rotation, self.translation)
+    }
+
+    /// Transforms a point from local space to parent space.
+    pub fn transform_point(&self, point: Vec2) -> Vec2 {
+        self.compute_affine().transform_point(point)
+    }
+
+    /// Transforms a point from parent space to local space.
+    pub fn is_finite(&self) -> bool {
+        self.translation.is_finite() && self.rotation.is_finite() && self.scale.is_finite()
+    }
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}

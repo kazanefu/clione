@@ -176,6 +176,7 @@ impl App {
 
     /// Runs one application tick with an explicit elapsed duration.
     pub fn update_with_delta(&mut self, delta: std::time::Duration) {
+        self.world.flush_commands();
         self.world.resource_mut::<Time>().unwrap().advance(delta);
         self.world
             .resource_mut::<VirtualTime>()

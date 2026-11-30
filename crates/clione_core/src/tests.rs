@@ -460,11 +460,95 @@ fn query_with_and_without_filters_select_entities() {
 fn frame_bounds_and_rect_contains_are_deterministic() {
     let size = Size::new(3, 2);
     let mut frame = Frame::new(size);
-    assert!(frame.set(Point::new(2, 1), Cell::new('@')));
-    assert_eq!(frame.get(Point::new(2, 1)), Some(Cell::new('@')));
-    assert!(!frame.set(Point::new(3, 0), Cell::new('x')));
-    assert!(Rect::new(Point::new(1, 1), Size::new(2, 1)).contains(Point::new(2, 1)));
-    assert!(!Rect::new(Point::new(1, 1), Size::new(2, 1)).contains(Point::new(0, 1)));
+    assert!(frame.set(Vec2i::new(2, 1), Cell::new('@')));
+    assert_eq!(frame.get(Vec2i::new(2, 1)), Some(Cell::new('@')));
+    assert!(!frame.set(Vec2i::new(3, 0), Cell::new('x')));
+    assert!(Rect::new(Vec2i::new(1, 1), Size::new(2, 1)).contains(Vec2i::new(2, 1)));
+    assert!(!Rect::new(Vec2i::new(1, 1), Size::new(2, 1)).contains(Vec2i::new(0, 1)));
+}
+
+#[test]
+fn vector_operations() {
+    let a = Vec2::new(3.0, 4.0);
+    let b = Vec2::new(1.0, 2.0);
+
+    assert_eq!(a + b, Vec2::new(4.0, 6.0));
+    assert_eq!(a - b, Vec2::new(2.0, 2.0));
+    assert_eq!(a.dot(b), 11.0);
+    assert_eq!(a.cross(b), 2.0);
+    assert_eq!(a.length(), 5.0);
+}
+
+#[test]
+fn rotation() {
+    let matrix = Mat2::from_angle(core::f32::consts::FRAC_PI_2);
+
+    let result = matrix * Vec2::X;
+
+    assert!(result.x.abs() < 0.0001);
+    assert!((result.y - 1.0).abs() < 0.0001);
+}
+
+#[test]
+fn inverse() {
+    let matrix = Mat2::from_scale(Vec2::new(2.0, 4.0));
+
+    let inverse = matrix.inverse().unwrap();
+
+    let result = inverse * (matrix * Vec2::new(3.0, 5.0));
+
+    assert!((result.x - 3.0).abs() < 0.0001);
+    assert!((result.y - 5.0).abs() < 0.0001);
+}
+
+#[test]
+fn root_transform() {
+    let transform = Transform::new(Vec2::new(10.0, 20.0), 0.0, Vec2::ONE);
+
+    let global = GlobalTransform::from_transform(&transform);
+
+    assert_eq!(global.translation(), Vec2::new(10.0, 20.0),);
+}
+
+#[test]
+fn parent_translation() {
+    let parent =
+        GlobalTransform::from_transform(&Transform::from_translation(Vec2::new(10.0, 20.0)));
+
+    let child = Transform::from_translation(Vec2::new(5.0, 3.0));
+
+    let global = GlobalTransform::from_parent(&parent, &child);
+
+    assert_eq!(global.translation(), Vec2::new(15.0, 23.0),);
+}
+
+#[test]
+fn parent_rotation() {
+    let parent = GlobalTransform::from_transform(&Transform::from_rotation(PI / 2.0));
+
+    let child = Transform::from_translation(Vec2::X);
+
+    let global = GlobalTransform::from_parent(&parent, &child);
+
+    let position = global.translation();
+
+    assert!(position.x.abs() < 0.0001);
+    assert!((position.y - 1.0).abs() < 0.0001);
+}
+
+#[test]
+fn inverse_transform_point() {
+    let transform = Transform::new(Vec2::new(10.0, 20.0), 0.5, Vec2::new(2.0, 3.0));
+
+    let global = GlobalTransform::from_transform(&transform);
+
+    let point = Vec2::new(5.0, 8.0);
+    let world = global.transform_point(point);
+
+    let restored = global.inverse_transform_point(world).unwrap();
+
+    assert!((restored.x - point.x).abs() < 0.0001);
+    assert!((restored.y - point.y).abs() < 0.0001);
 }
 
 #[test]
@@ -530,4 +614,22 @@ fn get_system_id_from_system_and_add_dependency_using_system_id() {
     let second_id = app.system_id(second).unwrap();
     app.add_dependency(first_id, second_id).unwrap().update();
     assert_eq!(app.world().resource::<Vec<u32>>(), Some(&vec![1, 2]));
+}
+
+#[test]
+fn add_child_queues_child_addition() {
+    let mut world = World::new();
+    let parent = world.spawn();
+    let child = world.spawn();
+    world.commands().add_child(parent, child);
+    assert!(world.get::<Children>(parent).is_none());
+    assert!(world.get::<Parent>(child).is_none());
+    world.flush_commands();
+    assert!(world.get::<Children>(parent).is_some());
+    assert!(world.get::<Parent>(child).is_some());
+    let children = world.get::<Children>(parent).unwrap();
+    assert_eq!(children.0.len(), 1);
+    assert_eq!(children.0[0], child);
+    let parent_component = world.get::<Parent>(child).unwrap();
+    assert_eq!(parent_component.0, parent);
 }
