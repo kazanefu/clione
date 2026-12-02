@@ -34,8 +34,14 @@ impl Plugin for GamePlugin {
             r#"@@
 @@"#,
         );
+        let player2_image = Image::from_raw_text(
+            r#"KA
+ZA
+NE"#,
+        );
         let mut image_source_assets = Assets::<&'static str, ImageSource>::new();
         image_source_assets.insert("player", ImageSource::Single(player_image));
+        image_source_assets.insert("player2", ImageSource::Single(player2_image));
         app.add_systems(ScheduleStage::Startup, setup_game)
             .add_message::<PlayerDead>()
             .add_message::<EnemyKilled>()
@@ -70,6 +76,12 @@ fn setup_game(ctx: &mut SystemContext) {
     else {
         panic!("Player image not found in assets");
     };
+    let Some(player2_image_handle) = ctx
+        .resource::<Assets<&'static str, ImageSource>>()
+        .and_then(|assets| assets.get(&"player2"))
+    else {
+        panic!("Player2 image not found in assets");
+    };
 
     let player_parent = ctx.spawn();
     commands.insert(
@@ -79,6 +91,7 @@ fn setup_game(ctx: &mut SystemContext) {
     commands.insert(player_parent, PlayerParent);
     let player = ctx.spawn();
     let player_sprite = Sprite::from_image(player_image_handle.clone());
+    let player2_sprite = Sprite::from_image(player2_image_handle.clone());
 
     commands.insert(player, Player);
     commands.insert(player, Hp(10000));
@@ -86,6 +99,13 @@ fn setup_game(ctx: &mut SystemContext) {
     commands.insert(player, Transform::from_translation(Vec2::X * 10.0));
 
     commands.add_child(player_parent, player);
+
+    let player2 = ctx.spawn();
+
+    commands.insert(player2, player2_sprite);
+    commands.insert(player2, Transform::from_translation(-Vec2::X * 10.0));
+
+    commands.add_child(player_parent, player2);
 
     let enemy = ctx.spawn();
     commands.insert(enemy, Enemy);
