@@ -98,7 +98,6 @@ version = "0.1.10"
 dependencies = [
  "clione_core 0.1.10",
  "clione_input 0.1.10",
- "clione_render 0.1.10",
  "crossterm",
  "ctrlc",
 ]
