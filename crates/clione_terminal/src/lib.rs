@@ -6,4 +6,5 @@ mod input;
 mod plugin;
 mod render;
 
+pub use input::{TerminalInput, TerminalInputPlugin};
 pub use render::{TerminalRenderPlugin, TerminalRenderer};

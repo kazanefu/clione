@@ -10,9 +10,9 @@ pub use clione_core;
 pub use clione_core::{
     Added, Affine2, App, AppExit, Assets, ButtonState, Cell, Changed, Color, Commands, Entity,
     Events, FixedTime, Frame, GlobalTransform, Handle, InputEvent, InputState, IntoScheduleTarget,
-    Key, KeyCode, KeyboardEvent, Layer, Mat2, MessageReader, MessageWriter, Messages, OnEnter,
-    OnEvent, OnExit, OnMessage, OutputFrame, ParamSystem, Plugin, Query, Query2, QueryMut,
-    QueryMutIter, QueryMutSpec, QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError,
+    Key, KeyCode, KeyboardEvent, KeyboardModifiers, Layer, Mat2, MessageReader, MessageWriter,
+    Messages, OnEnter, OnEvent, OnExit, OnMessage, OutputFrame, ParamSystem, Plugin, Query, Query2,
+    QueryMut, QueryMutIter, QueryMutSpec, QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError,
     ScheduleStage, ScheduleTarget, Size, State, System, SystemContext, SystemId, TerminalSize,
     Time, Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
 };
@@ -23,6 +23,10 @@ pub use clione_input::{
 };
 pub use clione_render;
 pub use clione_render::{DefaultRenderPlugin, Image, ImageAtlas, ImageSource, Sprite};
+pub use clione_terminal;
+pub use clione_terminal::{
+    TerminalInput, TerminalInputPlugin, TerminalRenderPlugin, TerminalRenderer,
+};
 
 /// Commonly used Clione types.
 pub mod prelude {
@@ -30,11 +34,12 @@ pub mod prelude {
         Added, Affine2, App, AppExit, Assets, ButtonState, Cell, Changed, Color, Commands,
         DefaultPlugin, Entity, Events, FixedTime, Frame, GlobalTransform, Handle, Image,
         ImageAtlas, ImageSource, InputEvent, InputMode, InputPlugin, InputSettings, InputState,
-        IntoScheduleTarget, Key, KeyCode, KeyCodeSupport, KeyboardEvent, KeyboardInput, Layer,
-        Mat2, MessageReader, MessageWriter, Messages, OnEnter, OnEvent, OnExit, OnMessage,
-        OutputFrame, ParamSystem, Plugin, Query, Query2, QueryMut, QueryMutIter, QueryMutSpec,
-        QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError, ScheduleStage, Size, Sprite,
-        State, System, SystemContext, SystemId, TerminalCapabilities, TerminalSize, TextInput,
-        Time, Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
+        IntoScheduleTarget, Key, KeyCode, KeyCodeSupport, KeyboardEvent, KeyboardInput,
+        KeyboardModifiers, Layer, Mat2, MessageReader, MessageWriter, Messages, OnEnter, OnEvent,
+        OnExit, OnMessage, OutputFrame, ParamSystem, Plugin, Query, Query2, QueryMut, QueryMutIter,
+        QueryMutSpec, QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError, ScheduleStage,
+        Size, Sprite, State, System, SystemContext, SystemId, TerminalCapabilities, TerminalInput,
+        TerminalInputPlugin, TerminalRenderPlugin, TerminalRenderer, TerminalSize, TextInput, Time,
+        Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
     };
 }

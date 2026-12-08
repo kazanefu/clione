@@ -54,8 +54,8 @@ pub use system_param::SystemContext;
 pub use time::{FixedTime, Time, VirtualTime};
 pub use transform::{GlobalTransform, Transform, TransformPlugin};
 pub use types::{
-    ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent, Layer,
-    OutputFrame, Rect, Size, TerminalSize,
+    ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent,
+    KeyboardModifiers, Layer, OutputFrame, Rect, Size, TerminalSize,
 };
 pub use world::{World, WorldError};
 

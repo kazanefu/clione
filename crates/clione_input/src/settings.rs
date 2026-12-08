@@ -35,3 +35,10 @@ pub struct InputSettings {
     /// The terminal capabilities for input handling.
     pub capabilities: TerminalCapabilities,
 }
+
+impl InputSettings {
+    /// Changes the terminal input mode.
+    pub fn set_mode(&mut self, mode: InputMode) {
+        self.mode = mode;
+    }
+}

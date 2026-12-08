@@ -19,6 +19,62 @@ pub enum Key {
     Left,
     /// Arrow key.
     Right,
+    /// A key represented by its standardized key code.
+    Code(KeyCode),
+}
+
+/// Modifier and keyboard state flags accompanying a key event.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct KeyboardModifiers(u16);
+
+impl KeyboardModifiers {
+    /// Shift modifier.
+    pub const SHIFT: Self = Self(1 << 0);
+    /// Control modifier.
+    pub const CONTROL: Self = Self(1 << 1);
+    /// Alt modifier.
+    pub const ALT: Self = Self(1 << 2);
+    /// Super/Command/Windows modifier.
+    pub const SUPER: Self = Self(1 << 3);
+    /// Hyper modifier.
+    pub const HYPER: Self = Self(1 << 4);
+    /// Meta modifier.
+    pub const META: Self = Self(1 << 5);
+    /// Caps Lock was active.
+    pub const CAPS_LOCK: Self = Self(1 << 6);
+    /// Num Lock was active.
+    pub const NUM_LOCK: Self = Self(1 << 7);
+    /// The key event originated from a keypad.
+    pub const KEYPAD: Self = Self(1 << 8);
+
+    /// Returns whether all flags in `other` are present.
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Returns the raw flag bits.
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+
+    /// Creates flags from raw bits, dropping unknown flags.
+    pub const fn from_bits_truncate(bits: u16) -> Self {
+        Self(bits & 0x01ff)
+    }
+}
+
+impl std::ops::BitOr for KeyboardModifiers {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::BitOrAssign for KeyboardModifiers {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
 }
 
 /// The state of a button (key) input.
@@ -38,6 +94,8 @@ pub struct KeyboardEvent {
     pub key: Key,
     /// The key code of the key that was pressed or released.
     pub key_code: Option<KeyCode>,
+    /// Modifier, lock, and keypad flags.
+    pub modifiers: KeyboardModifiers,
     /// The state of the key (pressed or released).
     pub state: ButtonState,
 }

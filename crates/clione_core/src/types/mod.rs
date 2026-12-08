@@ -254,7 +254,9 @@ impl OutputFrame {
 }
 
 mod input;
-pub use input::{ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent};
+pub use input::{
+    ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
+};
 
 /// The current terminal size resource.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

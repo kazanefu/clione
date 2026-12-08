@@ -4,6 +4,8 @@ use crate::{
 };
 use std::time::Instant;
 
+type ExitHook = Box<dyn FnMut(&mut World)>;
+
 /// A resource that stops the application loop when requested.
 #[derive(Debug, Default)]
 pub struct AppExit {
@@ -27,6 +29,7 @@ pub struct App {
     world: World,
     schedule: Schedule,
     last_update: Instant,
+    exit_hooks: Vec<ExitHook>,
 }
 
 impl Default for App {
@@ -47,6 +50,7 @@ impl App {
             world,
             schedule: Schedule::new(),
             last_update: Instant::now(),
+            exit_hooks: Vec::new(),
         }
     }
 
@@ -122,6 +126,17 @@ impl App {
         P: Plugin,
     {
         plugin.build(self);
+        self
+    }
+
+    /// Registers a callback invoked when [`App::run`] exits.
+    ///
+    /// Exit hooks are also run when an exit request exists before `run` starts.
+    pub fn add_exit_hook<F>(&mut self, hook: F) -> &mut Self
+    where
+        F: FnMut(&mut World) + 'static,
+    {
+        self.exit_hooks.push(Box::new(hook));
         self
     }
 
@@ -212,6 +227,9 @@ impl App {
             .is_some_and(AppExit::is_requested)
         {
             self.update();
+        }
+        for hook in &mut self.exit_hooks {
+            hook(&mut self.world);
         }
     }
 }

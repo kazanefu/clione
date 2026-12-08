@@ -575,6 +575,20 @@ fn entity_generation_and_component_change_boundaries_are_safe() {
 }
 
 #[test]
+fn app_runs_exit_hooks_when_run_starts_with_an_exit_request() {
+    let mut app = App::new();
+    app.insert_resource(false);
+    app.add_exit_hook(|world| {
+        *world.resource_mut::<bool>().unwrap() = true;
+    });
+    app.world_mut().resource_mut::<AppExit>().unwrap().request();
+
+    app.run();
+
+    assert_eq!(app.world().resource::<bool>(), Some(&true));
+}
+
+#[test]
 fn add_systems_can_accept_param_systems() {
     let mut app = App::new();
     app.insert_resource(0_u32);
