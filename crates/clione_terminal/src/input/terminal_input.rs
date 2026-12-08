@@ -1,0 +1,105 @@
+use std::{io, time::Duration};
+
+use clione_core::InputEvent;
+use clione_input::InputMode;
+
+use super::{key_convert, raw_mode::RawModeGuard};
+
+const MAX_EVENTS_PER_TICK: usize = 256;
+
+/// Polls crossterm input without blocking the application loop.
+///
+/// In raw mode each available event is published in the current tick. Line
+/// mode currently restores canonical terminal input and leaves line collection
+/// for a later implementation.
+#[derive(Default)]
+pub struct TerminalInput {
+    mode: RawModeGuard,
+    current_mode: InputMode,
+    last_error: Option<io::Error>,
+    ctrl_c_handler_error: Option<String>,
+}
+
+impl TerminalInput {
+    /// Returns whether the process currently has terminal raw mode enabled.
+    pub const fn is_raw_mode_active(&self) -> bool {
+        self.mode.is_active()
+    }
+
+    /// Returns the last input error without clearing it.
+    pub fn last_error(&self) -> Option<&io::Error> {
+        self.last_error.as_ref()
+    }
+
+    /// Takes the last input error.
+    pub fn take_error(&mut self) -> Option<io::Error> {
+        self.last_error.take()
+    }
+
+    /// Switches terminal input mode, restoring raw mode when leaving it.
+    pub fn set_mode(&mut self, mode: InputMode) -> io::Result<()> {
+        self.mode.set_mode(mode)?;
+        self.current_mode = mode;
+        Ok(())
+    }
+
+    /// Polls all currently available terminal events.
+    ///
+    /// Returns immediately when there is no pending input.
+    pub fn poll_events(&mut self) -> io::Result<Vec<InputEvent>> {
+        if !self.mode.is_active() {
+            return Ok(Vec::new());
+        }
+
+        let mut events = Vec::new();
+        let mut polled = 0;
+        while polled < MAX_EVENTS_PER_TICK && crossterm::event::poll(Duration::ZERO)? {
+            polled += 1;
+            events.extend(key_convert::convert_event(crossterm::event::read()?));
+        }
+        Ok(events)
+    }
+
+    /// Explicitly restores terminal input state.
+    pub fn shutdown(&mut self) -> io::Result<()> {
+        self.mode.shutdown()
+    }
+
+    pub(crate) fn set_ctrl_c_handler_result(&mut self, result: Result<(), String>) {
+        self.ctrl_c_handler_error = result.err();
+    }
+
+    pub(crate) fn status_report(&self) -> String {
+        let ctrl_c_handler = self.ctrl_c_handler_error.as_ref().map_or_else(
+            || "installed".to_owned(),
+            |error| format!("unavailable ({error})"),
+        );
+        let last_error = self
+            .last_error
+            .as_ref()
+            .map_or_else(|| "none".to_owned(), ToString::to_string);
+        format!(
+            "mode={:?}, {}, ctrl_c_handler={ctrl_c_handler}, last_error={last_error}",
+            self.current_mode,
+            self.mode.status_report()
+        )
+    }
+
+    pub(super) fn record_error(&mut self, error: io::Error) {
+        self.last_error = Some(error);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inactive_poll_is_empty_and_shutdown_is_idempotent() {
+        let mut input = TerminalInput::default();
+        input.shutdown().unwrap();
+        input.shutdown().unwrap();
+        assert!(input.poll_events().unwrap().is_empty());
+        assert!(!input.is_raw_mode_active());
+    }
+}

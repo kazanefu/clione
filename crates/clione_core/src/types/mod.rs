@@ -179,6 +179,27 @@ impl Frame {
         }
         Some(point.y as usize * usize::from(self.size.width) + point.x as usize)
     }
+
+    /// Returns a slice of all cells in the frame.
+    pub fn cells(&self) -> &[Cell] {
+        &self.cells
+    }
+
+    /// Updates the frame with the contents of another frame, resizing if necessary.
+    pub fn project_from_frame(&mut self, source_frame: &Frame) {
+        self.cells.clear();
+        self.cells.extend_from_slice(source_frame.cells());
+        self.size = source_frame.size();
+    }
+
+    /// Returns an iterator over all cells in the frame, yielding their position and value.
+    pub fn iter(&self) -> impl Iterator<Item = (Vec2i, Cell)> + '_ {
+        self.cells.iter().enumerate().map(move |(index, &cell)| {
+            let x = index % usize::from(self.size.width);
+            let y = index / usize::from(self.size.width);
+            (Vec2i::new(x as i32, y as i32), cell)
+        })
+    }
 }
 
 /// A frame with the order of rendered layers.
@@ -233,7 +254,9 @@ impl OutputFrame {
 }
 
 mod input;
-pub use input::{ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent};
+pub use input::{
+    ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
+};
 
 /// The current terminal size resource.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

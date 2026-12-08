@@ -18,6 +18,7 @@ pub struct KeyboardInput {
     just_pressed: HashSet<Key>,
     /// The set of keys that were released during this frame.
     just_released: HashSet<Key>,
+    quit_requested: bool,
 }
 
 /// A trait for types that can be used to identify keys in the `KeyboardInput` struct. This trait allows for checking the state of keys using different key representations, such as `KeyCode` and `Key`.
@@ -83,14 +84,17 @@ impl KeyboardInput {
     pub fn just_released<T: KeyIdentifier>(&self, key: T) -> bool {
         key.just_released(self)
     }
+    /// Returns whether a terminal quit event was received during this frame.
+    pub fn quit_requested(&self) -> bool {
+        self.quit_requested
+    }
     pub(crate) fn press_code(&mut self, key: Option<KeyCode>) {
         let Some(key) = key else {
             return;
         };
-        if self.pressed_codes.insert(key) {
-            self.just_released_codes.remove(&key);
-            self.just_pressed_codes.insert(key);
-        }
+        self.pressed_codes.insert(key);
+        self.just_released_codes.remove(&key);
+        self.just_pressed_codes.insert(key);
     }
 
     pub(crate) fn release_code(&mut self, key: Option<KeyCode>) {
@@ -104,10 +108,9 @@ impl KeyboardInput {
     }
 
     pub(crate) fn press(&mut self, key: Key) {
-        if self.pressed.insert(key) {
-            self.just_released.remove(&key);
-            self.just_pressed.insert(key);
-        }
+        self.pressed.insert(key);
+        self.just_released.remove(&key);
+        self.just_pressed.insert(key);
     }
 
     pub(crate) fn release(&mut self, key: Key) {
@@ -123,6 +126,7 @@ impl KeyboardInput {
         self.just_released_codes.clear();
         self.just_pressed.clear();
         self.just_released.clear();
+        self.quit_requested = false;
     }
 
     pub(crate) fn process_event(&mut self, event: &InputEvent) {
@@ -137,7 +141,8 @@ impl KeyboardInput {
                     self.release(keyboard.key);
                 }
             },
-            InputEvent::Text(_) | InputEvent::Resize(_) | InputEvent::Quit => {}
+            InputEvent::Quit => self.quit_requested = true,
+            InputEvent::Text(_) | InputEvent::Resize(_) => {}
         }
     }
 }

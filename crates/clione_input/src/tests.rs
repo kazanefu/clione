@@ -45,6 +45,7 @@ fn keyboard_input_plugin() {
         .send_message(InputEvent::Keyboard(clione_core::KeyboardEvent {
             key: clione_core::Key::Char('w'),
             key_code: Some(KeyCode::KeyW),
+            modifiers: clione_core::KeyboardModifiers::default(),
             state: clione_core::ButtonState::Pressed,
         }));
 
@@ -71,6 +72,7 @@ fn keyboard_input_plugin() {
         .send_message(InputEvent::Keyboard(clione_core::KeyboardEvent {
             key: clione_core::Key::Char('w'),
             key_code: Some(KeyCode::KeyW),
+            modifiers: clione_core::KeyboardModifiers::default(),
             state: clione_core::ButtonState::Released,
         }));
 
@@ -80,6 +82,50 @@ fn keyboard_input_plugin() {
 
     assert_eq!(input.get(KeyCode::KeyW), InputState::JustReleased);
     assert!(!input.pressed(KeyCode::KeyW));
+}
+
+#[test]
+fn repeated_press_sets_just_pressed_again_without_a_release() {
+    let mut app = App::new();
+    app.add_plugins(InputPlugin);
+
+    for _ in 0..2 {
+        app.world_mut()
+            .send_message(InputEvent::Keyboard(clione_core::KeyboardEvent {
+                key: Key::Char('w'),
+                key_code: None,
+                modifiers: clione_core::KeyboardModifiers::default(),
+                state: clione_core::ButtonState::Pressed,
+            }));
+        app.update();
+    }
+
+    let input = app.world().resource::<KeyboardInput>().unwrap();
+    assert!(input.pressed(Key::Char('w')));
+    assert!(input.just_pressed(Key::Char('w')));
+}
+
+#[test]
+fn quit_event_is_exposed_for_one_frame() {
+    let mut app = App::new();
+    app.add_plugins(InputPlugin);
+    app.world_mut().send_message(InputEvent::Quit);
+
+    app.update();
+    assert!(
+        app.world()
+            .resource::<KeyboardInput>()
+            .unwrap()
+            .quit_requested()
+    );
+
+    app.update();
+    assert!(
+        !app.world()
+            .resource::<KeyboardInput>()
+            .unwrap()
+            .quit_requested()
+    );
 }
 
 #[test]
