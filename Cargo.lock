@@ -67,6 +67,11 @@ dependencies = [
 [[package]]
 name = "clione_terminal"
 version = "0.1.9"
+dependencies = [
+ "clione_core 0.1.9",
+ "clione_input 0.1.9",
+ "clione_render 0.1.9",
+]
 
 [[package]]
 name = "sandbox"
