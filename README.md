@@ -10,6 +10,7 @@ This is a Game Engine for CLI Games. It is based on ECS (Entity Component System
 - Character-based rendering system
 - Terminal input and output support
 - Cross-platform support (Windows, Linux, macOS, Android(Linux))
+- Free and open-source (MIT OR Apache-2.0)
 
 ### Data Driven
 
@@ -60,3 +61,8 @@ fn main() {
 ![](https://raw.githubusercontent.com/kazanefu/clione/main/docs/images/rendering_image.png)
 
 ### Terminal Input and Output Support
+
+
+### Cross-platform Support
+
+Support for Windows, Linux, macOS, and Android(Linux).
