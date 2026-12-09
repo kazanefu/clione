@@ -2,26 +2,32 @@ use clione_core::{GlobalTransform, OutputFrame, SystemContext, Vec2i};
 
 use crate::*;
 
-pub fn render_sprite(ctx: &mut SystemContext) {
-    let sprite_query = ctx.query::<(&GlobalTransform, &Sprite)>();
-    let camera_query = ctx.query::<(&GlobalTransform, &Camera)>();
+pub fn clear_output_frame(ctx: &mut SystemContext) {
     let output_frame = ctx
         .resource_mut::<OutputFrame>()
         .expect("OutputFrame not found");
     output_frame.clear();
+}
+
+pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
+    let sprite_query = ctx.query::<(&GlobalTransform, &T)>();
+    let camera_query = ctx.query::<(&GlobalTransform, &Camera)>();
+    let output_frame = ctx
+        .resource_mut::<OutputFrame>()
+        .expect("OutputFrame not found");
     for (_, (camera_transform, camera)) in camera_query.iter() {
         let camera_right_bottom_in_frame = camera.target_rect.min + camera.target_rect.size.into();
         let camera_pos = camera_transform.translation();
         let camera_left_top = camera_pos - camera.center;
         for (_, (sprite_transform, sprite)) in sprite_query.iter() {
-            if !camera.layer.contains(&sprite.layer) {
+            if !camera.layer.contains(&sprite.layer()) || !sprite.active() {
                 continue;
             }
             let sprite_pos = sprite_transform.translation();
-            let sprite_left_top = sprite_pos - sprite.center;
+            let sprite_left_top = sprite_pos - sprite.center();
             let relative_sprite_pos: Vec2i = (sprite_left_top - camera_left_top).into();
-            let sprite_size = sprite.image.asset.size();
-            let Some(cells) = sprite.image.asset.cells() else {
+            let sprite_size = sprite.size();
+            let Some(cells) = sprite.cells() else {
                 continue;
             };
             for y in 0..sprite_size.height {
@@ -43,7 +49,7 @@ pub fn render_sprite(ctx: &mut SystemContext) {
                     {
                         continue;
                     }
-                    output_frame.set(frame_pos, *cell, camera.order, sprite.priority);
+                    output_frame.set(frame_pos, *cell, camera.order, sprite.priority());
                 }
             }
         }

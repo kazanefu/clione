@@ -22,7 +22,7 @@ pub use clione_input::{
     TerminalCapabilities, TextInput,
 };
 pub use clione_render;
-pub use clione_render::{DefaultRenderPlugin, Image, ImageAtlas, ImageSource, Sprite};
+pub use clione_render::{DefaultRenderPlugin, Image, ImageAtlas, ImageSource, Sprite, TextSprite};
 pub use clione_terminal;
 pub use clione_terminal::{
     TerminalInput, TerminalInputPlugin, TerminalRenderPlugin, TerminalRenderer,
@@ -39,7 +39,8 @@ pub mod prelude {
         OnExit, OnMessage, OutputFrame, ParamSystem, Plugin, Query, Query2, QueryMut, QueryMutIter,
         QueryMutSpec, QuerySpec, ReadOnlySystem, Rect, Schedule, ScheduleError, ScheduleStage,
         Size, Sprite, State, System, SystemContext, SystemId, TerminalCapabilities, TerminalInput,
-        TerminalInputPlugin, TerminalRenderPlugin, TerminalRenderer, TerminalSize, TextInput, Time,
-        Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError, init_state,
+        TerminalInputPlugin, TerminalRenderPlugin, TerminalRenderer, TerminalSize, TextInput,
+        TextSprite, Time, Transform, Vec2, Vec2i, VirtualTime, With, Without, World, WorldError,
+        init_state,
     };
 }

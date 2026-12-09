@@ -9,15 +9,15 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.1.11"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kazanefu/clione"
 authors = ["kazanefu <kazanefu12@gmail.com>"]
 
 [workspace.dependencies]
-clione_core = { path = "crates/clione_core", version = "0.1.10" }
-clione_render = { path = "crates/clione_render", version = "0.1.10" }
-clione_input = { path = "crates/clione_input", version = "0.1.10" }
-clione_terminal = { path = "crates/clione_terminal", version = "0.1.10" }
+clione_core = { path = "crates/clione_core", version = "0.1.11" }
+clione_render = { path = "crates/clione_render", version = "0.1.11" }
+clione_input = { path = "crates/clione_input", version = "0.1.11" }
+clione_terminal = { path = "crates/clione_terminal", version = "0.1.11" }
 ctrlc = "3.4"

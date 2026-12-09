@@ -151,4 +151,18 @@ impl ImageSource {
             ImageSource::Atlas(atlas) => atlas.current_cells(),
         }
     }
+
+    /// Returns the cells of the image source at the given index. If it's a single image, it returns the cells of that image if the index is 0, otherwise it returns None. If it's an atlas, it returns the cells of the image at the given index in the atlas.
+    pub fn cells_at(&self, index: usize) -> Option<&[Cell]> {
+        match self {
+            ImageSource::Single(image) => {
+                if index == 0 {
+                    Some(&image.cells)
+                } else {
+                    None
+                }
+            }
+            ImageSource::Atlas(atlas) => atlas.cells_at(index),
+        }
+    }
 }
