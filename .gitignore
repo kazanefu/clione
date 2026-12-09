@@ -1,5 +1,4 @@
 /target
-/docs/*
 !/docs/
 !/docs/*.md
 /api_token/*
