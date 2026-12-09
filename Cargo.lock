@@ -31,18 +31,6 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "clione"
-version = "0.1.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e05101f7c8e73ac03fa1d24b6694c74786b476efcf2c55d7334012d9224eee28"
-dependencies = [
- "clione_core 0.1.10",
- "clione_input 0.1.10",
- "clione_render 0.1.10",
- "clione_terminal 0.1.10",
-]
-
-[[package]]
-name = "clione"
 version = "0.1.11"
 dependencies = [
  "clione_core 0.1.11",
@@ -52,23 +40,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "clione_core"
-version = "0.1.10"
+name = "clione"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a32c571eea69ca5fc43e577bde877139cbc964f47660a572b46d9e59c893bee"
+checksum = "1d4f382b5ee44b3fe40e693df9a54f4ff21a3955dfd87efd128cdd8de4d30284"
+dependencies = [
+ "clione_core 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_input 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_render 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_terminal 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
+]
 
 [[package]]
 name = "clione_core"
 version = "0.1.11"
 
 [[package]]
-name = "clione_input"
-version = "0.1.10"
+name = "clione_core"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b600f3f7d175d78a67d3d02257dcdd285397901133b0060c274a101b76fa6d75"
-dependencies = [
- "clione_core 0.1.10",
-]
+checksum = "b344f9ddd41bd24409fe6e0a5d3af9e1994f9e9d735ee8cf6be7ec80d53b0eef"
 
 [[package]]
 name = "clione_input"
@@ -78,12 +69,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "clione_render"
-version = "0.1.10"
+name = "clione_input"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f78683c4488526e7bf5e67190ab9cd1e3e8171042c9970a8a6943c7dc06148d"
+checksum = "f5e5a9ab5ecfc9597d58d8992bda6af1d529db91494bf0c99f6e72db6d43220f"
 dependencies = [
- "clione_core 0.1.10",
+ "clione_core 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -94,15 +85,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "clione_terminal"
-version = "0.1.10"
+name = "clione_render"
+version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "057502a8deb1521ae66ea9aaedbfa26f693d5a1b64b69e998c6fcb25752d534c"
+checksum = "4067b486d05727ad5e8a40206150afda030ecaa07ff699952c7181999e886ae0"
 dependencies = [
- "clione_core 0.1.10",
- "clione_input 0.1.10",
- "crossterm",
- "ctrlc",
+ "clione_core 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -111,6 +99,18 @@ version = "0.1.11"
 dependencies = [
  "clione_core 0.1.11",
  "clione_input 0.1.11",
+ "crossterm",
+ "ctrlc",
+]
+
+[[package]]
+name = "clione_terminal"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5c4ce8f98186d8c3adf04922ff85380fdd4f1b9103d7795c972914ae4d9b164"
+dependencies = [
+ "clione_core 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
+ "clione_input 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
  "crossterm",
  "ctrlc",
 ]
@@ -311,7 +311,7 @@ dependencies = [
 name = "sandbox_from_published"
 version = "0.1.11"
 dependencies = [
- "clione 0.1.10",
+ "clione 0.1.11 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ fn main() {
 }
 
 struct Player;
+struct HudText;
 struct Enemy {
     row: usize,
 }
@@ -54,6 +55,7 @@ struct GameState {
     enemies_remaining: usize,
     enemies_per_row: [usize; ENEMY_ROWS],
     collision_pending: bool,
+    hud_dirty: bool,
     hit_enemies: Vec<(Entity, usize)>,
     despawn_bullets: Vec<Entity>,
     outcome: Option<Outcome>,
@@ -75,6 +77,7 @@ impl Default for GameState {
             enemies_remaining: ENEMY_COUNT,
             enemies_per_row: [ENEMY_COLUMNS; ENEMY_ROWS],
             collision_pending: false,
+            hud_dirty: true,
             hit_enemies: Vec::with_capacity(ENEMY_COUNT),
             despawn_bullets: Vec::with_capacity(MAX_ACTIVE_BULLETS),
             outcome: None,
@@ -152,6 +155,19 @@ impl Plugin for InvadersPlugin {
         );
         world.insert(camera, Transform::default());
 
+        let hud = world.spawn();
+        let mut hud_text = TextSprite::new(String::with_capacity(VIEW_SIZE.width as usize));
+        hud_text.priority = i32::MAX;
+        hud_text.foreground_color = Color::Rgb {
+            r: 100,
+            g: 220,
+            b: 255,
+        };
+        update_hud_text(&mut hud_text, 0, None);
+        world.insert(hud, HudText);
+        world.insert(hud, hud_text);
+        world.insert(hud, Transform::default());
+
         let player = world.spawn();
         world.insert(player, Player);
         world.insert(player, Sprite::from_image(player_image));
@@ -183,7 +199,15 @@ impl Plugin for InvadersPlugin {
             .add_systems(ScheduleStage::Update, move_bullets)
             .add_systems(ScheduleStage::Update, resolve_hits)
             .add_systems(ScheduleStage::Update, update_outcome)
-            .add_systems(ScheduleStage::RenderPrepare, render_hud);
+            .add_systems(ScheduleStage::Update, update_hud);
+        let outcome_system = app
+            .system_id(update_outcome)
+            .expect("update_outcome system not found");
+        let hud_system = app
+            .system_id(update_hud)
+            .expect("update_hud system not found");
+        app.add_dependency(outcome_system, hud_system)
+            .expect("update_hud must run after update_outcome");
     }
 }
 
@@ -494,6 +518,9 @@ fn resolve_hits(context: &mut SystemContext) {
         state.outcome = Some(Outcome::Lost);
     }
     let hit_count = state.hit_enemies.len();
+    if hit_count > 0 || player_hit {
+        state.hud_dirty = true;
+    }
     if hit_count == 0 && !player_hit {
         return;
     }
@@ -532,6 +559,9 @@ fn update_outcome(context: &mut SystemContext) {
             } else if !enemies_remaining {
                 state.outcome = Some(Outcome::Won);
             }
+            if state.outcome.is_some() {
+                state.hud_dirty = true;
+            }
         }
         if state.outcome.is_some() {
             state.outcome_elapsed += delta;
@@ -546,41 +576,29 @@ fn update_outcome(context: &mut SystemContext) {
     }
 }
 
-fn render_hud(context: &mut SystemContext) {
-    let (score, outcome) = {
-        let state = context
-            .resource::<GameState>()
-            .expect("InvadersPlugin installs GameState");
-        (state.score, state.outcome)
-    };
+fn update_hud(context: &mut SystemContext) {
+    let state = context
+        .resource_mut::<GameState>()
+        .expect("InvadersPlugin installs GameState");
+    if !state.hud_dirty {
+        return;
+    }
+    state.hud_dirty = false;
+    let (score, outcome) = (state.score, state.outcome);
+    let mut sprites = context.query_mut::<(&HudText, &mut TextSprite)>();
+    for (_, (_, sprite)) in sprites.iter_mut() {
+        update_hud_text(sprite, score, outcome);
+    }
+}
+
+fn update_hud_text(sprite: &mut TextSprite, score: u32, outcome: Option<Outcome>) {
     let (prefix, suffix) = match outcome {
         Some(Outcome::Won) => ("YOU WIN! SCORE ", "  |  Q: QUIT"),
         Some(Outcome::Lost) => ("GAME OVER  SCORE ", "  |  Q: QUIT"),
         None => ("SCORE ", "  |  A/D OR ARROWS: MOVE  SPACE: FIRE  Q: QUIT"),
     };
-    let color = Color::Rgb {
-        r: 100,
-        g: 220,
-        b: 255,
-    };
-    let frame = &mut context
-        .resource_mut::<OutputFrame>()
-        .expect("DefaultPlugin installs OutputFrame")
-        .frame;
-    let mut x = 0;
-    let mut draw = |character: char| {
-        if x < VIEW_SIZE.width as usize {
-            frame.set(
-                Vec2i::new(x as i32, 0),
-                Cell::new(character).foreground(color),
-            );
-            x += 1;
-        }
-    };
-    for character in prefix.chars() {
-        draw(character);
-    }
-
+    sprite.text.clear();
+    sprite.text.push_str(prefix);
     let mut digits = [0u8; 10];
     let mut first_digit = digits.len();
     let mut remaining = score;
@@ -593,11 +611,10 @@ fn render_hud(context: &mut SystemContext) {
         }
     }
     for &digit in &digits[first_digit..] {
-        draw(char::from(digit));
+        sprite.text.push(char::from(digit));
     }
-    for character in suffix.chars() {
-        draw(character);
-    }
+    sprite.text.push_str(suffix);
+    sprite.update_cells_cache();
 }
 
 #[cfg(test)]
@@ -662,6 +679,29 @@ mod tests {
         app.update();
 
         assert!(app.world().resource::<AppExit>().unwrap().is_requested());
+    }
+
+    #[test]
+    fn hud_uses_text_sprite_and_refreshes_when_score_changes() {
+        let mut app = game_app();
+        app.update_with_delta(std::time::Duration::ZERO);
+
+        let hud = app.world().query::<(&HudText, &TextSprite)>();
+        let (_, (_, sprite)) = hud.iter().next().unwrap();
+        assert_eq!(
+            sprite.text,
+            "SCORE 0  |  A/D OR ARROWS: MOVE  SPACE: FIRE  Q: QUIT"
+        );
+        assert!(sprite.cells_cache.is_some());
+
+        let state = app.world_mut().resource_mut::<GameState>().unwrap();
+        state.score = 12;
+        state.hud_dirty = true;
+        app.update_with_delta(std::time::Duration::ZERO);
+
+        let hud = app.world().query::<(&HudText, &TextSprite)>();
+        let (_, (_, sprite)) = hud.iter().next().unwrap();
+        assert!(sprite.text.starts_with("SCORE 12 "));
     }
 
     #[test]
