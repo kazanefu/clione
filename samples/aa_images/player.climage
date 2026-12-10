@@ -1,0 +1,17 @@
+Single((
+    size: (
+        width: 1,
+        height: 1,
+    ),
+    cells: [
+        (
+            glyph: Some('^'),
+            foreground: Rgb(
+                r: 255,
+                g: 0,
+                b: 0,
+            ),
+            background: Transparent,
+        ),
+    ],
+))
