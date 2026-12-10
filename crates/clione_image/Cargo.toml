@@ -5,9 +5,9 @@ version.workspace = true
 license.workspace = true
 repository.workspace = true
 
-description = "Image Serialization for Clione"
+description = "RON serialization for Clione terminal image assets and atlases"
 readme = "README.md"
-keywords = ["game-engine", "gamedev"]
+keywords = ["game-engine", "image-format", "ron", "serialization", "graphics"]
 categories = ["game-development"]
 authors.workspace = true
 

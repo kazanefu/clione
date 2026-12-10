@@ -1,8 +1,8 @@
 #![warn(missing_docs)]
 
-//! provides image serialization for the clione engine.
+//! RON serialization and file I/O for Clione image sources.
 
-/// This module provides serialization and deserialization of images for the Clione engine, allowing images to be saved and loaded in a structured format.
+/// RON serialization and deserialization helpers for image sources.
 pub mod serialize;
 
 pub use serialize::{ImageSourceFileError, from_ron, load_ron, save_ron, to_ron};

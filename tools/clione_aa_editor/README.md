@@ -4,6 +4,20 @@ A terminal ASCII-art editor for Clione `ImageSource` assets. It uses Clione's
 default input and rendering plugins and stores images as RON in `.climage`
 files.
 
+Install the published binary with:
+
+```text
+cargo install clione_aa_editor
+```
+
+Then launch it with:
+
+```text
+clione-aa-editor assets/ship.climage --width 10 --height 5
+```
+
+Or run it from the workspace:
+
 ```text
 cargo run -p clione_aa_editor -- assets/ship.climage --width 10 --height 5
 ```

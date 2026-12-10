@@ -5,7 +5,15 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+description = "Terminal ASCII art editor for Clione ImageSource assets"
+readme = "README.md"
+keywords = ["ascii-art", "terminal", "image-editor", "clione"]
+categories = ["command-line-utilities", "games"]
+
+[[bin]]
+name = "clione-aa-editor"
+path = "src/main.rs"
 
 [dependencies]
 clione.workspace = true
-clione_image = { path = "../../crates/clione_image" }
+clione_image.workspace = true
