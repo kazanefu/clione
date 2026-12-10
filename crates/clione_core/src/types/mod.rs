@@ -246,7 +246,15 @@ impl OutputFrame {
             || (camera_order == existing_camera_order
                 && object_priority >= existing_sprite_priority)
         {
-            self.frame.cells[index] = cell;
+            let existing_cell = self.frame.cells[index];
+            let mut next_cell = cell;
+            if cell.background == Color::Transparent {
+                next_cell.background = existing_cell.background;
+            }
+            if cell.foreground == Color::Transparent {
+                next_cell.foreground = existing_cell.foreground;
+            }
+            self.frame.cells[index] = next_cell;
             self.rendered_order[index] = (camera_order, object_priority);
         }
         true
