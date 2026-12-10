@@ -5,10 +5,10 @@ use clione_core::*;
 pub struct Sprite {
     /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     pub priority: i32,
-    /// The layer of the sprite. cameras can render specific layers.
+    /// The layer of the sprite. Cameras can render specific layers.
     pub layer: Layer,
-    /// The center of the sprite. This is the point that will be used as the origin when rendering the sprite.
-    /// (0, 0) is the top-left corner of the sprite, and (width, height) is the bottom-right corner of the sprite.
+    /// Offset from the sprite's top-left corner to the entity transform's
+    /// translation, in cells. `(0, 0)` aligns the top-left with the transform.
     pub center: Vec2,
     /// The image of the sprite. This is the collection of cells that will be rendered.
     pub image: Handle<ImageSource>,
@@ -32,7 +32,7 @@ impl Default for Sprite {
 }
 
 impl Sprite {
-    /// same as default
+    /// Creates a sprite with default settings.
     pub fn new() -> Self {
         Self::default()
     }
@@ -42,25 +42,25 @@ impl Sprite {
         self.image.asset.cells_at(self.atlas_index)
     }
 
-    /// set priority, and return self for method chaining
+    /// Sets the priority and returns `self` for method chaining.
     pub fn with_priority(mut self, priority: i32) -> Self {
         self.priority = priority;
         self
     }
 
-    /// set center, and return self for method chaining
+    /// Sets the sprite origin and returns `self` for method chaining.
     pub fn with_center(mut self, center: Vec2) -> Self {
         self.center = center;
         self
     }
 
-    /// set image, and return self for method chaining
+    /// Sets the image and returns `self` for method chaining.
     pub fn with_image(mut self, image: Handle<ImageSource>) -> Self {
         self.image = image;
         self
     }
 
-    /// create a sprite from an image handle
+    /// Creates a sprite from an image handle.
     pub fn from_image(image: Handle<ImageSource>) -> Self {
         Self {
             image,
@@ -69,20 +69,21 @@ impl Sprite {
     }
 }
 
-/// A text sprite is a collection of cells that can be rendered, with text content.
+/// A single-line text sprite rendered as one cell per character.
 pub struct TextSprite {
-    /// The text content of the sprite. This will be converted to cells for rendering.
+    /// Single-line text converted to one cell per character for rendering.
     pub text: String,
     /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     pub priority: i32,
-    /// The center of the sprite. This is the point that will be used as the origin when rendering the sprite.
-    /// (0, 0) is the top-left corner of the sprite, and (width, height) is the bottom-right corner of the sprite.
+    /// Offset from the sprite's top-left corner to the entity transform's
+    /// translation, in cells. `(0, 0)` aligns the top-left with the transform.
     pub center: Vec2,
-    /// The layer of the sprite. cameras can render specific layers.
+    /// The layer of the sprite. Cameras can render specific layers.
     pub layer: Layer,
     /// Whether the sprite is active. Only active sprites will be rendered.
     pub active: bool,
-    /// A cache of the cells of the sprite. This is used to avoid recalculating the cells every frame.
+    /// Cached cells used for rendering. Call [`TextSprite::update_cells_cache`]
+    /// after changing the text or colors; without a cache, the sprite has no cells.
     pub cells_cache: Option<Vec<Cell>>,
     /// The foreground color of the sprite. This will be used for rendering the text.
     pub foreground_color: Color,
@@ -96,7 +97,8 @@ pub trait RenderableSprite: Sync + Send + 'static {
     fn cells(&self) -> Option<&[Cell]>;
     /// Returns the priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     fn priority(&self) -> i32;
-    /// Returns the center of the sprite. This is the point that will be used as the origin when rendering the sprite.
+    /// Returns the offset from the sprite's top-left corner to the entity
+    /// transform's translation.
     fn center(&self) -> Vec2;
     /// Returns the layer of the sprite. cameras can render specific layers.
     fn layer(&self) -> Layer;
@@ -132,7 +134,7 @@ impl RenderableSprite for Sprite {
 }
 
 impl TextSprite {
-    /// create a text sprite
+    /// Creates a text sprite.
     pub fn new(text: &str) -> Self {
         Self {
             text: text.to_string(),
@@ -146,7 +148,7 @@ impl TextSprite {
         }
     }
 
-    /// update the cells cache of the text sprite. This will convert the text to cells for rendering.
+    /// Updates the cell cache from the current text and colors for rendering.
     pub fn update_cells_cache(&mut self) {
         let cells: Vec<Cell> = self
             .text
@@ -186,7 +188,7 @@ impl RenderableSprite for TextSprite {
     }
 
     fn size(&self) -> Size {
-        Size::new(self.text.len() as u16, 1)
+        Size::new(self.text.chars().count() as u16, 1)
     }
 }
 
@@ -198,8 +200,8 @@ pub struct CellsSprite {
     pub size: Size,
     /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     pub priority: i32,
-    /// The center of the sprite. This is the point that will be used as the origin when rendering the sprite.
-    /// (0, 0) is the top-left corner of the sprite
+    /// Offset from the sprite's top-left corner to the entity transform's
+    /// translation, in cells. `(0, 0)` aligns the top-left with the transform.
     pub center: Vec2,
     /// The layer of the sprite. cameras can render specific layers.
     pub layer: Layer,

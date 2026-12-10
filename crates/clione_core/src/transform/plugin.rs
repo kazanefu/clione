@@ -4,7 +4,7 @@ use crate::{
     schedule::{IntoSystem, WithContext},
 };
 
-/// A plugin that adds the `Transform` and `GlobalTransform` components to the app.
+/// A plugin that propagates local transforms to `GlobalTransform` components.
 pub struct TransformPlugin;
 
 #[derive(Default)]

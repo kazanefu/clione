@@ -247,7 +247,7 @@ pub enum ScheduleStage {
     Startup = 0,
     /// Runs before input translation.
     PreInput = 1,
-    /// Translates external input into game intent.
+    /// Processes input and maps it to game state.
     Input = 2,
     /// Runs before the update phase.
     PreUpdate = 3,
@@ -287,7 +287,7 @@ pub enum ScheduleError {
     UnknownSystem,
     /// A dependency would create a cycle.
     Cycle,
-    /// A dependency crosses fixed execution stages in the wrong direction.
+    /// A dependency points from a later stage to an earlier stage.
     InvalidStageOrder,
     /// Requested a system that is not in this schedule.
     SystemNotFound,
@@ -556,14 +556,15 @@ impl Schedule {
         self.on_enter_systems = systems;
     }
 
-    /// Runs all mutable systems serially.
+    /// Runs mutable systems in each regular tick stage, serially.
     pub fn run(&mut self, world: &mut World) {
         for stage in ScheduleStage::TICK {
             self.run_stage(stage, world);
         }
     }
 
-    /// Runs mutable systems serially and read-only systems concurrently per stage.
+    /// Runs mutable systems serially and read-only systems concurrently in each
+    /// regular tick stage.
     pub fn run_parallel(&mut self, world: &mut World) {
         for stage in ScheduleStage::TICK {
             self.run_stage(stage, world);
@@ -633,7 +634,8 @@ impl Schedule {
         Ok(id)
     }
 
-    /// Returns the stable identifier of a system registered with `add_systems`.
+    /// Returns the stable identifier of a system registered with [`Schedule::add_system`]
+    /// or [`Schedule::add_systems`].
     pub fn id<F, M>(&self, _: F) -> Result<SystemId, ScheduleError>
     where
         F: IntoSystem<M> + 'static,

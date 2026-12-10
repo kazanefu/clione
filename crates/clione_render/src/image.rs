@@ -10,7 +10,8 @@ pub struct Image {
 }
 
 impl Image {
-    /// Creates a new image with the given size and text.
+    /// Creates an image from raw text, padding shorter lines with transparent
+    /// cells to match the longest line.
     pub fn from_raw_text(text: &str) -> Self {
         let lines: Vec<&str> = text.lines().collect();
         let height = lines.len() as u16;
@@ -38,19 +39,21 @@ impl Image {
     }
 }
 
-/// An image atlas is a collection of cells that can be rendered, where each image is a sub-region of the atlas.
+/// An image atlas stores equally sized images as consecutive cell slices.
 #[derive(Debug, Clone, Default)]
 pub struct ImageAtlas {
     /// The index of the current image in the atlas. This is used to determine which image to render.
     pub index: usize,
-    /// The size of the atlas. This is the width and height of the atlas in cells.
+    /// The size of each image in the atlas, in cells.
     pub size: Size,
     /// The cells of the atlas. This is the collection of cells that will be rendered.
     pub cells: Vec<Cell>,
 }
 
 impl ImageAtlas {
-    /// Creates a new image atlas with the given index, size, and cells.
+    /// Creates an atlas from pre-packed cells.
+    ///
+    /// `cells` should contain a whole number of images of `size`.
     pub fn new(index: usize, size: Size, cells: Vec<Cell>) -> Self {
         Self { index, size, cells }
     }
@@ -63,29 +66,50 @@ impl ImageAtlas {
         }
     }
 
-    /// Adds an image to the atlas. The image is appended to the end of the cells vector.
+    /// Adds an image to the end of the atlas.
+    ///
+    /// All images in an atlas must have the same size. If the atlas has no
+    /// cells yet, its size is set to the image's size. Panics if the image's
+    /// size differs from the existing images.
     pub fn add_image(&mut self, image: &Image) {
+        if self.cells.is_empty() {
+            self.size = image.size;
+        } else {
+            assert_eq!(
+                self.size, image.size,
+                "all images in an atlas must have the same size"
+            );
+        }
         self.cells.extend_from_slice(&image.cells);
     }
 
-    /// Creates a new image atlas from a slice of images.
+    /// Creates an atlas from equally sized images.
+    ///
+    /// An empty slice creates an empty atlas with the supplied index. Panics
+    /// if image sizes differ.
     pub fn from_images(index: usize, images: &[Image]) -> Self {
-        let mut atlas = Self::new(index, Size::default(), Vec::new());
+        let Some(first) = images.first() else {
+            return Self::new(index, Size::default(), Vec::new());
+        };
+        let mut atlas = Self::new(index, first.size, Vec::new());
         for image in images {
             atlas.add_image(image);
         }
         atlas
     }
 
-    /// Returns cells of index.
+    /// Returns the cells of the image at `index`, or `None` if it is out of range.
     pub fn cells_at(&self, index: usize) -> Option<&[Cell]> {
-        let image_count =
-            self.cells.len() / (usize::from(self.size.width) * usize::from(self.size.height));
+        let image_size = usize::from(self.size.width) * usize::from(self.size.height);
+        if image_size == 0 {
+            return None;
+        }
+        let image_count = self.cells.len() / image_size;
         if index >= image_count {
             return None;
         }
-        let start = index * usize::from(self.size.width) * usize::from(self.size.height);
-        let end = start + usize::from(self.size.width) * usize::from(self.size.height);
+        let start = index * image_size;
+        let end = start + image_size;
         Some(&self.cells[start..end])
     }
 
@@ -94,28 +118,52 @@ impl ImageAtlas {
         self.cells_at(self.index)
     }
 
-    /// Steps the index to the next image in the atlas. If the index is at the last image, it wraps around to the first image.
+    /// Steps to the next image, wrapping to the first after the last.
+    ///
+    /// Does nothing if the atlas contains no complete images.
     pub fn step_index(&mut self) {
-        let image_count =
-            self.cells.len() / (usize::from(self.size.width) * usize::from(self.size.height));
-        self.index = (self.index + 1) % image_count;
+        let image_size = usize::from(self.size.width) * usize::from(self.size.height);
+        if image_size == 0 {
+            return;
+        }
+        let image_count = self.cells.len() / image_size;
+        if image_count == 0 {
+            return;
+        }
+        self.index = if self.index >= image_count - 1 {
+            0
+        } else {
+            self.index + 1
+        };
     }
 
-    /// Steps the index to the previous image in the atlas. If the index is at the first image, it wraps around to the last image.
+    /// Steps to the previous image, wrapping to the last before the first.
+    ///
+    /// Does nothing if the atlas contains no complete images.
     pub fn back_index(&mut self) {
-        let image_count =
-            self.cells.len() / (usize::from(self.size.width) * usize::from(self.size.height));
-        if self.index == 0 {
+        let image_size = usize::from(self.size.width) * usize::from(self.size.height);
+        if image_size == 0 {
+            return;
+        }
+        let image_count = self.cells.len() / image_size;
+        if image_count == 0 {
+            return;
+        }
+        if self.index == 0 || self.index >= image_count {
             self.index = image_count - 1;
         } else {
             self.index -= 1;
         }
     }
 
-    /// Returns an iterator over the images in the atlas.
+    /// Returns an iterator over complete images in the atlas.
     pub fn iter(&self) -> impl Iterator<Item = &[Cell]> {
-        let image_count =
-            self.cells.len() / (usize::from(self.size.width) * usize::from(self.size.height));
+        let image_size = usize::from(self.size.width) * usize::from(self.size.height);
+        let image_count = if image_size == 0 {
+            0
+        } else {
+            self.cells.len() / image_size
+        };
         (0..image_count).map(move |i| self.cells_at(i).unwrap())
     }
 }

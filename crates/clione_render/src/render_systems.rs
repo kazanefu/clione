@@ -16,6 +16,9 @@ pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
         .resource_mut::<OutputFrame>()
         .expect("OutputFrame not found");
     for (_, (camera_transform, camera)) in camera_query.iter() {
+        if !camera.is_active {
+            continue;
+        }
         let camera_right_bottom_in_frame = camera.target_rect.min + camera.target_rect.size.into();
         let camera_pos = camera_transform.translation();
         let camera_left_top = camera_pos - camera.center;

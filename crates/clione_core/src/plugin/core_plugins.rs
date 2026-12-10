@@ -1,7 +1,7 @@
 use super::*;
 use crate::TransformPlugin;
 
-/// A plugin that adds core plugins to the app.
+/// A plugin that registers the core transform propagation system.
 pub struct CorePlugins;
 
 impl Plugin for CorePlugins {

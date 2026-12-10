@@ -82,7 +82,7 @@ impl Transform {
         self.compute_affine().transform_point(point)
     }
 
-    /// Transforms a point from parent space to local space.
+    /// Returns whether the translation, rotation, and scale are finite.
     pub fn is_finite(&self) -> bool {
         self.translation.is_finite() && self.rotation.is_finite() && self.scale.is_finite()
     }

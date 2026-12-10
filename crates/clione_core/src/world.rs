@@ -191,7 +191,11 @@ impl World {
         true
     }
 
-    /// Adds a child entity to a parent entity, updating their Parent and Children components.
+    /// Appends a child to the parent's [`Children`](crate::Children) list,
+    /// creating it if needed.
+    ///
+    /// Sets the child's [`Parent`](crate::Parent) only if it does not already have one; this
+    /// does not reparent existing children. Invalid entities are ignored.
     pub fn add_child(&mut self, parent: Entity, child: Entity) {
         use crate::{Children, Parent};
         if !self.is_alive(parent) || !self.is_alive(child) {
@@ -411,10 +415,9 @@ impl World {
 
     /// Returns a mutable world-global resource.
     pub fn resource_mut<T: 'static + Send + Sync>(&mut self) -> Option<&mut T> {
+        let resource = self.resources.get_mut(&TypeId::of::<T>())?;
         self.changed_resources.insert(TypeId::of::<T>());
-        self.resources
-            .get_mut(&TypeId::of::<T>())
-            .and_then(|resource| resource.downcast_mut::<T>())
+        resource.downcast_mut::<T>()
     }
 
     /// Returns whether a resource was inserted or mutably accessed.
@@ -494,7 +497,8 @@ impl World {
         self.add_events::<T>();
     }
 
-    /// Clears all registered event queues.
+    /// Advances all registered event queues, discarding messages outside their
+    /// retention window.
     pub fn update_messages(&mut self) {
         let updaters = self.message_updaters.clone();
         for update in updaters {

@@ -201,7 +201,7 @@ impl<W: Write> TerminalRenderer<W> {
             .and_then(|_| self.writer.flush())
     }
 
-    /// Restores the terminal to its original state.
+    /// Restores terminal modes managed by this renderer and resets colors.
     pub fn restore_terminal(&mut self) -> std::io::Result<()> {
         let mut buffer = String::new();
 

@@ -21,7 +21,7 @@ pub struct TerminalInput {
 }
 
 impl TerminalInput {
-    /// Returns whether the process currently has terminal raw mode enabled.
+    /// Returns whether this input instance has enabled terminal raw mode.
     pub const fn is_raw_mode_active(&self) -> bool {
         self.mode.is_active()
     }
@@ -43,9 +43,10 @@ impl TerminalInput {
         Ok(())
     }
 
-    /// Polls all currently available terminal events.
+    /// Polls up to 256 currently available terminal events.
     ///
-    /// Returns immediately when there is no pending input.
+    /// Returns immediately when there is no pending input, and returns no
+    /// events unless raw mode is active.
     pub fn poll_events(&mut self) -> io::Result<Vec<InputEvent>> {
         if !self.mode.is_active() {
             return Ok(Vec::new());

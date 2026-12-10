@@ -362,6 +362,9 @@ fn commands_are_flushed_between_systems() {
 #[test]
 fn resource_mut_marks_resource_changed() {
     let mut world = World::new();
+    assert!(world.resource_mut::<u64>().is_none());
+    assert!(!world.is_resource_changed::<u64>());
+
     world.insert_resource(1_u32);
     world.clear_resource_changed::<u32>();
     assert!(!world.is_resource_changed::<u32>());

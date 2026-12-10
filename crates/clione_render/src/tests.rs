@@ -26,6 +26,44 @@ image"#,
 }
 
 #[test]
+fn image_atlas_from_images_sets_size_and_wraps_indices() {
+    let images = [
+        Image {
+            size: Size::new(1, 1),
+            cells: vec![Cell::new('A')],
+        },
+        Image {
+            size: Size::new(1, 1),
+            cells: vec![Cell::new('B')],
+        },
+    ];
+    let mut atlas = ImageAtlas::from_images(0, &images);
+
+    assert_eq!(atlas.size, Size::new(1, 1));
+    assert_eq!(atlas.current_cells(), Some(&[Cell::new('A')][..]));
+    atlas.step_index();
+    assert_eq!(atlas.current_cells(), Some(&[Cell::new('B')][..]));
+    atlas.step_index();
+    assert_eq!(atlas.current_cells(), Some(&[Cell::new('A')][..]));
+    atlas.back_index();
+    assert_eq!(atlas.current_cells(), Some(&[Cell::new('B')][..]));
+
+    let mut empty = ImageAtlas::from_images(0, &[]);
+    empty.step_index();
+    empty.back_index();
+    assert_eq!(empty.current_cells(), None);
+}
+
+#[test]
+fn text_sprite_size_matches_its_cell_count() {
+    let mut sprite = TextSprite::new("界");
+    sprite.update_cells_cache();
+
+    assert_eq!(sprite.size(), Size::new(1, 1));
+    assert_eq!(sprite.cells().unwrap().len(), 1);
+}
+
+#[test]
 fn default_render_plugin_has_assets_for_images() {
     let mut app = App::new();
     app.add_plugins(DefaultRenderPlugin {
@@ -135,4 +173,39 @@ image"#;
         actual_output.push('\n');
     }
     assert_eq!(actual_output.trim(), expected_output.trim());
+
+    let camera = app
+        .world()
+        .query::<&Camera>()
+        .iter()
+        .next()
+        .map(|(entity, _)| entity)
+        .unwrap();
+    app.world_mut().get_mut::<Camera>(camera).unwrap().is_active = false;
+    app.update_with_delta(Duration::ZERO);
+    assert!(
+        app.world()
+            .resource::<OutputFrame>()
+            .unwrap()
+            .frame
+            .cells()
+            .iter()
+            .all(|cell| cell.glyph.is_none())
+    );
+}
+
+#[test]
+fn output_frame_preserves_lower_glyph_for_glyph_transparency() {
+    let mut output = OutputFrame::new(Size::new(1, 1));
+    output.set(Vec2i::new(0, 0), Cell::new('A'), 0, 0);
+    output.set(
+        Vec2i::new(0, 0),
+        Cell::transparent().foreground(Color::Rgb { r: 1, g: 2, b: 3 }),
+        1,
+        0,
+    );
+
+    let cell = output.frame.get(Vec2i::new(0, 0)).unwrap();
+    assert_eq!(cell.glyph, Some('A'));
+    assert_eq!(cell.foreground, Color::Rgb { r: 1, g: 2, b: 3 });
 }

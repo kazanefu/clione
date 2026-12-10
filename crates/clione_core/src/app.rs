@@ -55,6 +55,9 @@ impl App {
     }
 
     /// Adds a system to a stage or state lifecycle target.
+    ///
+    /// Registration errors are ignored. Use [`App::try_add_systems`] to handle
+    /// errors such as duplicate stage-system registration.
     pub fn add_systems<T, F, M>(&mut self, target: T, system: F) -> &mut Self
     where
         T: IntoScheduleTarget,
@@ -79,7 +82,7 @@ impl App {
         Ok(self)
     }
 
-    /// Adds an ordered mutable system and returns its identifier.
+    /// Registers a mutable system and returns its identifier.
     ///
     /// Use the identifier with [`App::add_dependency`] when explicit ordering
     /// is required between regular stage systems.
@@ -94,7 +97,7 @@ impl App {
         self.schedule.add_system(stage, system)
     }
 
-    /// Adds a system that receives a [`SystemContext`] and returns its ID.
+    /// Adds a system that receives a [`SystemContext`](crate::SystemContext) and returns its ID.
     pub fn add_param_system<F>(&mut self, stage: ScheduleStage, system: F) -> SystemId
     where
         F: crate::ParamSystem + 'static,

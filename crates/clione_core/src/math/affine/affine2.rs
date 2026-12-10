@@ -79,7 +79,7 @@ impl Affine2 {
         Some(inverse.transform_point(point))
     }
 
-    /// Transforms a vector by the inverse of the affine transform.
+    /// Returns whether all matrix and translation components are finite.
     pub fn is_finite(self) -> bool {
         self.matrix2.is_finite() && self.translation.is_finite()
     }

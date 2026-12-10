@@ -12,9 +12,9 @@ static CTRL_C_HANDLER: OnceLock<Result<(), String>> = OnceLock::new();
 
 /// A plugin that reads terminal input and publishes [`InputEvent`] messages.
 ///
-/// The plugin enables raw mode on its first `PreInput` run. Set the
-/// `InputSettings::mode` field to `InputMode::Line` to restore canonical mode;
-/// line collection is not yet implemented.
+/// The plugin applies the selected input mode on its first `PreInput` run
+/// (`Raw` by default). `InputMode::Line` restores canonical mode, but line
+/// collection is not yet implemented.
 pub struct TerminalInputPlugin;
 
 impl Plugin for TerminalInputPlugin {

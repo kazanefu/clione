@@ -63,7 +63,8 @@ pub enum Color {
 /// A single terminal cell with optional glyph and colors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cell {
-    /// Character displayed by the cell. `None` leaves the lower layer intact.
+    /// Character displayed by the cell. `None` preserves the lower layer's glyph
+    /// when cells are composited into an [`OutputFrame`].
     pub glyph: Option<char>,
     /// Foreground color.
     pub foreground: Color,
@@ -125,7 +126,7 @@ impl Cell {
     }
 }
 
-/// A z-order used by render systems.
+/// A render layer identifier used by cameras to select sprites.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Layer(pub i16);
 
@@ -230,7 +231,8 @@ impl OutputFrame {
         self.refresh_rendered_order();
     }
 
-    /// Sets a cell at a position with a layer and priority, returning whether the position was inside the frame.
+    /// Attempts to set a cell at a position using camera order and object
+    /// priority. Returns whether the position is inside the frame.
     pub fn set(
         &mut self,
         point: Vec2i,
@@ -248,6 +250,9 @@ impl OutputFrame {
         {
             let existing_cell = self.frame.cells[index];
             let mut next_cell = cell;
+            if next_cell.glyph.is_none() {
+                next_cell.glyph = existing_cell.glyph;
+            }
             if cell.background == Color::Transparent {
                 next_cell.background = existing_cell.background;
             }
@@ -266,6 +271,6 @@ pub use input::{
     ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
 };
 
-/// The current terminal size resource.
+/// A newtype wrapper for a terminal size value.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TerminalSize(pub Size);

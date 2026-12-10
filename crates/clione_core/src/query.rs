@@ -369,12 +369,16 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         unsafe { fetch_mut_at::<Q>(self.world, entity) }
     }
 
-    /// Returns the number of entities matched when the query was created.
+    /// Returns the number of candidate entities captured when the query was created.
+    ///
+    /// Filters such as [`Added`] and [`Changed`] are not evaluated by this count.
     pub fn len(&self) -> usize {
         self.entities.len()
     }
 
-    /// Returns whether the query matched no entities.
+    /// Returns whether the captured candidate list is empty.
+    ///
+    /// Filters such as [`Added`] and [`Changed`] are not evaluated here.
     pub fn is_empty(&self) -> bool {
         self.entities.is_empty()
     }

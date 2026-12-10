@@ -4,16 +4,16 @@ pub enum InputMode {
     /// Receives input immediately without waiting for a newline.
     #[default]
     Raw,
-    /// Receives text input after a line is submitted.
+    /// Uses canonical terminal input. Line collection is not currently implemented.
     Line,
 }
 
 /// A key code mode for the terminal.
 #[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeyCodeSupport {
-    /// The terminal supports retrieving physical key codes.
+    /// Terminal events provide standardized key codes for non-character keys.
     Supported,
-    /// The terminal does not support retrieving physical key codes.
+    /// Terminal events do not provide standardized key codes.
     Unsupported,
     /// The availability of key codes is unknown.
     #[default]
@@ -23,7 +23,7 @@ pub enum KeyCodeSupport {
 /// A terminal capability for input handling.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub struct TerminalCapabilities {
-    /// Whether the terminal supports physical key codes.
+    /// Whether terminal events provide standardized key codes for non-character keys.
     pub key_code: KeyCodeSupport,
 }
 
