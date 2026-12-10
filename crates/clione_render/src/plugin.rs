@@ -1,6 +1,6 @@
 use clione_core::{Assets, Plugin, ScheduleStage};
 
-use crate::{Sprite, TextSprite, image::ImageSource};
+use crate::{CellsSprite, ImageSource, Sprite, TextSprite};
 
 /// A default render plugin that adds the necessary resources for rendering.
 pub struct DefaultRenderPlugin {
@@ -23,7 +23,12 @@ impl Plugin for DefaultRenderPlugin {
         .add_systems(
             ScheduleStage::RenderPrepare,
             crate::render_systems::render_sprite::<TextSprite>,
+        )
+        .add_systems(
+            ScheduleStage::RenderPrepare,
+            crate::render_systems::render_sprite::<CellsSprite>,
         );
+
         let _ = app.add_dependency(
             app.system_id(crate::render_systems::clear_output_frame)
                 .expect("clear_output_frame system not found"),
@@ -35,6 +40,12 @@ impl Plugin for DefaultRenderPlugin {
                 .expect("clear_output_frame system not found"),
             app.system_id(crate::render_systems::render_sprite::<TextSprite>)
                 .expect("render_sprite::<TextSprite> system not found"),
+        );
+        let _ = app.add_dependency(
+            app.system_id(crate::render_systems::clear_output_frame)
+                .expect("clear_output_frame system not found"),
+            app.system_id(crate::render_systems::render_sprite::<CellsSprite>)
+                .expect("render_sprite::<CellsSprite> system not found"),
         );
     }
 }

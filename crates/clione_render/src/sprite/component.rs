@@ -133,9 +133,9 @@ impl RenderableSprite for Sprite {
 
 impl TextSprite {
     /// create a text sprite
-    pub fn new(text: String) -> Self {
+    pub fn new(text: &str) -> Self {
         Self {
-            text,
+            text: text.to_string(),
             priority: 0,
             center: Vec2::default(),
             layer: Layer(0),
@@ -187,5 +187,48 @@ impl RenderableSprite for TextSprite {
 
     fn size(&self) -> Size {
         Size::new(self.text.len() as u16, 1)
+    }
+}
+
+/// A sprite that is defined by a collection of cells, rather than an image.
+pub struct CellsSprite {
+    /// The cells of the sprite. This is the collection of cells that will be rendered.
+    pub cells: Vec<Cell>,
+    /// The size of the sprite. This is the width and height of the sprite in cells.
+    pub size: Size,
+    /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
+    pub priority: i32,
+    /// The center of the sprite. This is the point that will be used as the origin when rendering the sprite.
+    /// (0, 0) is the top-left corner of the sprite
+    pub center: Vec2,
+    /// The layer of the sprite. cameras can render specific layers.
+    pub layer: Layer,
+    /// Whether the sprite is active. Only active sprites will be rendered.
+    pub active: bool,
+}
+
+impl RenderableSprite for CellsSprite {
+    fn cells(&self) -> Option<&[Cell]> {
+        Some(&self.cells)
+    }
+
+    fn priority(&self) -> i32 {
+        self.priority
+    }
+
+    fn center(&self) -> Vec2 {
+        self.center
+    }
+
+    fn layer(&self) -> Layer {
+        self.layer
+    }
+
+    fn active(&self) -> bool {
+        self.active
+    }
+
+    fn size(&self) -> Size {
+        self.size
     }
 }

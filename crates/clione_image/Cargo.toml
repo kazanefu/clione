@@ -1,0 +1,18 @@
+[package]
+name = "clione_image"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+description = "Image Serialization for Clione"
+readme = "README.md"
+keywords = ["game-engine", "gamedev"]
+categories = ["game-development"]
+authors.workspace = true
+
+[dependencies]
+clione_core.workspace = true
+clione_render.workspace = true
+serde = { version = "1.0", features = ["derive"] }
+ron = { version = "0.12", features = ["default"] }
