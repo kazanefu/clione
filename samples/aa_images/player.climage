@@ -1,16 +1,41 @@
 Single((
     size: (
-        width: 1,
-        height: 1,
+        width: 3,
+        height: 2,
     ),
     cells: [
         (
-            glyph: Some('^'),
-            foreground: Rgb(
-                r: 255,
-                g: 0,
-                b: 0,
+            glyph: None,
+            foreground: Transparent,
+            background: Transparent,
+        ),
+        (
+            glyph: Some('A'),
+            foreground: Indexed(2),
+            background: Transparent,
+        ),
+        (
+            glyph: None,
+            foreground: Transparent,
+            background: Transparent,
+        ),
+        (
+            glyph: Some('<'),
+            foreground: Indexed(2),
+            background: Transparent,
+        ),
+        (
+            glyph: Some('M'),
+            foreground: Indexed(2),
+            background: Rgb(
+                r: 0,
+                g: 255,
+                b: 255,
             ),
+        ),
+        (
+            glyph: Some('>'),
+            foreground: Indexed(2),
             background: Transparent,
         ),
     ],

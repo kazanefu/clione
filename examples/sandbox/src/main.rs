@@ -165,7 +165,10 @@ impl Plugin for InvadersPlugin {
 
         let player = world.spawn();
         world.insert(player, Player);
-        world.insert(player, Sprite::from_image(player_image));
+        world.insert(
+            player,
+            Sprite::from_image(player_image).with_center(Vec2::new(1.0, 0.0)),
+        );
         world.insert(
             player,
             Transform::from_translation(Vec2::new(40.0, PLAYER_Y)),
