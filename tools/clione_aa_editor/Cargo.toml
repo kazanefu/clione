@@ -1,0 +1,11 @@
+[package]
+name = "clione_aa_editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+clione.workspace = true
+clione_image = { path = "../../crates/clione_image" }

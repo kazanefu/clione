@@ -1,3 +1,3 @@
 mod component;
 
-pub use component::{RenderableSprite, Sprite, TextSprite};
+pub use component::{CellsSprite, RenderableSprite, Sprite, TextSprite};

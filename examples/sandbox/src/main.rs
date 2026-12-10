@@ -1,4 +1,4 @@
-use clione::{clione_render::Camera, prelude::*};
+use clione::{clione_render::Camera, from_ron, prelude::*};
 
 const VIEW_SIZE: Size = Size::new(80, 24);
 const PLAYER_Y: f32 = 21.0;
@@ -88,16 +88,11 @@ impl Default for GameState {
 
 struct InvadersPlugin;
 
+const PLAYER_IMAGESOURCE: &str = include_str!("../../../samples/aa_images/player.climage");
+
 impl Plugin for InvadersPlugin {
     fn build(&self, app: &mut App) {
-        let player_image = colored_image(
-            "^",
-            Color::Rgb {
-                r: 100,
-                g: 255,
-                b: 130,
-            },
-        );
+        let player_image = from_ron(PLAYER_IMAGESOURCE);
         let enemy_image = colored_image(
             "W",
             Color::Rgb {
@@ -127,7 +122,7 @@ impl Plugin for InvadersPlugin {
                 .world_mut()
                 .resource_mut::<Assets<&'static str, ImageSource>>()
                 .expect("DefaultPlugin installs image assets");
-            assets.insert("invaders-player", ImageSource::Single(player_image));
+            assets.insert("invaders-player", player_image.unwrap());
             assets.insert("invaders-enemy", ImageSource::Single(enemy_image));
             assets.insert("invaders-bullet", ImageSource::Single(bullet_image));
             assets.insert(
@@ -156,7 +151,7 @@ impl Plugin for InvadersPlugin {
         world.insert(camera, Transform::default());
 
         let hud = world.spawn();
-        let mut hud_text = TextSprite::new(String::with_capacity(VIEW_SIZE.width as usize));
+        let mut hud_text = TextSprite::new(&String::with_capacity(VIEW_SIZE.width as usize));
         hud_text.priority = i32::MAX;
         hud_text.foreground_color = Color::Rgb {
             r: 100,
