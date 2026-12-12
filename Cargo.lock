@@ -46,20 +46,20 @@ dependencies = [
 
 [[package]]
 name = "clione"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione_core 0.1.12",
+ "clione_core 0.1.13",
  "clione_image",
- "clione_input 0.1.12",
- "clione_render 0.1.12",
- "clione_terminal 0.1.12",
+ "clione_input 0.1.13",
+ "clione_render 0.1.13",
+ "clione_terminal 0.1.13",
 ]
 
 [[package]]
 name = "clione_aa_editor"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione 0.1.12",
+ "clione 0.1.13",
  "clione_image",
 ]
 
@@ -71,14 +71,14 @@ checksum = "b344f9ddd41bd24409fe6e0a5d3af9e1994f9e9d735ee8cf6be7ec80d53b0eef"
 
 [[package]]
 name = "clione_core"
-version = "0.1.12"
+version = "0.1.13"
 
 [[package]]
 name = "clione_image"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione_core 0.1.12",
- "clione_render 0.1.12",
+ "clione_core 0.1.13",
+ "clione_render 0.1.13",
  "ron",
  "serde",
 ]
@@ -94,9 +94,9 @@ dependencies = [
 
 [[package]]
 name = "clione_input"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione_core 0.1.12",
+ "clione_core 0.1.13",
 ]
 
 [[package]]
@@ -110,9 +110,9 @@ dependencies = [
 
 [[package]]
 name = "clione_render"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione_core 0.1.12",
+ "clione_core 0.1.13",
 ]
 
 [[package]]
@@ -129,10 +129,10 @@ dependencies = [
 
 [[package]]
 name = "clione_terminal"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione_core 0.1.12",
- "clione_input 0.1.12",
+ "clione_core 0.1.13",
+ "clione_input 0.1.13",
  "crossterm",
  "ctrlc",
 ]
@@ -355,14 +355,14 @@ dependencies = [
 
 [[package]]
 name = "sandbox"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
- "clione 0.1.12",
+ "clione 0.1.13",
 ]
 
 [[package]]
 name = "sandbox_from_published"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "clione 0.1.11",
 ]
