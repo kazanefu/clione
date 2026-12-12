@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use clione::Size;
-use clione_image::{load_ron, save_ron};
+
+use crate::file;
 
 const DEFAULT_WIDTH: u16 = 32;
 const DEFAULT_HEIGHT: u16 = 16;
@@ -25,7 +26,7 @@ pub(crate) fn open_or_create(
     height: u16,
 ) -> Result<clione::ImageSource, String> {
     if path.exists() {
-        return load_ron(path)
+        return file::load_source(path)
             .map_err(|error| format!("Failed to load {}: {error}", path.display()));
     }
 
@@ -44,7 +45,7 @@ pub(crate) fn open_or_create(
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("Failed to create directory {}: {error}", parent.display()))?;
     }
-    save_ron(path, &source)
+    file::save_source(path, &source)
         .map_err(|error| format!("Failed to create {}: {error}", path.display()))?;
     Ok(source)
 }
@@ -81,7 +82,7 @@ pub(crate) fn parse_arguments(
     let Some(path) = path else {
         return Err("an output .climage file path is required".to_owned());
     };
-    let path = with_extension(path)?;
+    let path = file::normalize_path(path)?;
     let area = usize::from(width) * usize::from(height);
     if area > MAX_IMAGE_CELLS {
         return Err(format!(
@@ -107,17 +108,6 @@ fn parse_dimension(option: &str, value: Option<String>) -> Result<u16, String> {
         return Err(format!("{option} must be greater than zero"));
     }
     Ok(dimension)
-}
-
-fn with_extension(mut path: PathBuf) -> Result<PathBuf, String> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        None => {
-            path.set_extension("climage");
-        }
-        Some(extension) if extension.eq_ignore_ascii_case("climage") => {}
-        Some(_) => return Err("output file must use the .climage extension".to_owned()),
-    }
-    Ok(path)
 }
 
 pub(crate) fn frame_size(
@@ -158,9 +148,9 @@ pub(crate) fn frame_size(
 
 pub(crate) fn usage() -> &'static str {
     "Usage: clione-aa-editor <file.climage> [--width N] [--height N] [--frame-width N] [--frame-height N]\n\
-     Large canvases use a scrollable viewport. Existing files keep their dimensions.\n\
+     Use .climage for RON or .bclimg for binary; existing files keep their dimensions.\n\
      Frame defaults to 80 columns and an image-fitted height (up to 24); frame area is limited to 131072 cells.\n\
-     New files default to 32x16.\n\
+     New files default to 32x16. Use the in-editor `format ron|binary` command to switch formats.\n\
      --hight is accepted as an alias for --height."
 }
 
@@ -198,6 +188,12 @@ mod tests {
         .unwrap();
         assert_eq!(arguments.frame_width, Some(100));
         assert_eq!(arguments.frame_height, Some(30));
+    }
+
+    #[test]
+    fn accepts_the_binary_image_extension() {
+        let arguments = parse_arguments(strings(&["hero.bclimg"])).unwrap().unwrap();
+        assert_eq!(arguments.path, PathBuf::from("hero.bclimg"));
     }
 
     #[test]
@@ -239,10 +235,29 @@ mod tests {
         let path = directory.join("nested").join("player.climage");
 
         let source = open_or_create(&path, 4, 3).unwrap();
-        let loaded = load_ron(&path).unwrap();
+        let loaded = file::load_source(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(directory.join("nested")).unwrap();
         std::fs::remove_dir(directory).unwrap();
+
+        assert_eq!(source.size(), Size::new(4, 3));
+        assert_eq!(loaded.size(), Size::new(4, 3));
+    }
+
+    #[test]
+    fn creates_missing_binary_files() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "clione-aa-editor-create-{}-{nonce}.bclimg",
+            std::process::id(),
+        ));
+
+        let source = open_or_create(&path, 4, 3).unwrap();
+        let loaded = clione_image::load_binary(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
 
         assert_eq!(source.size(), Size::new(4, 3));
         assert_eq!(loaded.size(), Size::new(4, 3));

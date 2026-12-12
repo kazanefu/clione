@@ -4,6 +4,9 @@ use clione_core::{Cell, Color, Size};
 use clione_render::{Image, ImageAtlas, ImageSource};
 use serde::{Deserialize, Serialize};
 
+const BINARY_MAGIC: &[u8; 8] = b"CLIONIMG";
+const BINARY_VERSION: u8 = 1;
+
 #[derive(Serialize, Deserialize)]
 enum ImageSourceData {
     Single(ImageData),
@@ -142,6 +145,10 @@ pub enum ImageSourceFileError {
     Serialize(ron::Error),
     /// RON deserialization failed.
     Deserialize(ron::error::SpannedError),
+    /// Binary serialization failed.
+    BinarySerialize(ImageSourceBinaryError),
+    /// Binary deserialization failed.
+    BinaryDeserialize(ImageSourceBinaryError),
 }
 
 impl fmt::Display for ImageSourceFileError {
@@ -154,6 +161,18 @@ impl fmt::Display for ImageSourceFileError {
             Self::Deserialize(error) => {
                 write!(formatter, "image source RON deserialization error: {error}")
             }
+            Self::BinarySerialize(error) => {
+                write!(
+                    formatter,
+                    "image source binary serialization error: {error}"
+                )
+            }
+            Self::BinaryDeserialize(error) => {
+                write!(
+                    formatter,
+                    "image source binary deserialization error: {error}"
+                )
+            }
         }
     }
 }
@@ -164,9 +183,62 @@ impl Error for ImageSourceFileError {
             Self::Io(error) => Some(error),
             Self::Serialize(error) => Some(error),
             Self::Deserialize(error) => Some(error),
+            Self::BinarySerialize(error) | Self::BinaryDeserialize(error) => Some(error),
         }
     }
 }
+
+/// Errors returned when encoding or decoding the Clione binary image format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageSourceBinaryError {
+    /// The file does not begin with the Clione binary image signature.
+    InvalidMagic,
+    /// The binary format version is not supported.
+    UnsupportedVersion(u8),
+    /// The image source type tag is not recognized.
+    InvalidSourceKind(u8),
+    /// A serialized color tag is not recognized.
+    InvalidColorTag(u8),
+    /// A glyph contains an invalid Unicode scalar value.
+    InvalidGlyph(u32),
+    /// A run has a zero length or exceeds the declared cell count.
+    InvalidRunLength,
+    /// A serialized count cannot be represented by this platform.
+    CountOverflow,
+    /// The binary data ended before the image source was complete.
+    UnexpectedEnd,
+    /// The binary data contains bytes after the final cell run.
+    TrailingData,
+    /// Memory allocation for the encoded or decoded image failed.
+    AllocationFailed,
+}
+
+impl fmt::Display for ImageSourceBinaryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidMagic => formatter.write_str("invalid binary image signature"),
+            Self::UnsupportedVersion(version) => {
+                write!(formatter, "unsupported binary image version {version}")
+            }
+            Self::InvalidSourceKind(kind) => {
+                write!(formatter, "invalid image source type tag {kind}")
+            }
+            Self::InvalidColorTag(tag) => write!(formatter, "invalid color tag {tag}"),
+            Self::InvalidGlyph(glyph) => write!(formatter, "invalid Unicode glyph value {glyph}"),
+            Self::InvalidRunLength => formatter.write_str("invalid cell run length"),
+            Self::CountOverflow => {
+                formatter.write_str("binary image cell count does not fit this platform")
+            }
+            Self::UnexpectedEnd => formatter.write_str("binary image data ended unexpectedly"),
+            Self::TrailingData => formatter.write_str("binary image contains trailing data"),
+            Self::AllocationFailed => {
+                formatter.write_str("memory allocation for binary image data failed")
+            }
+        }
+    }
+}
+
+impl Error for ImageSourceBinaryError {}
 
 /// Serializes an image source as a RON string.
 pub fn to_ron(source: &ImageSource) -> Result<String, ron::Error> {
@@ -193,6 +265,231 @@ pub fn load_ron(path: impl AsRef<Path>) -> Result<ImageSource, ImageSourceFileEr
     from_ron(&ron).map_err(ImageSourceFileError::Deserialize)
 }
 
+/// Serializes an image source using the versioned Clione binary format.
+///
+/// The cell array is encoded as runs of identical cells. Glyphs and color
+/// values are stored directly, while image dimensions and atlas indices are
+/// retained.
+pub fn to_binary(source: &ImageSource) -> Result<Vec<u8>, ImageSourceBinaryError> {
+    let (kind, size, index, cells) = match source {
+        ImageSource::Single(image) => (0, image.size, 0, image.cells.as_slice()),
+        ImageSource::Atlas(atlas) => (1, atlas.size, atlas.index, atlas.cells.as_slice()),
+    };
+    let cell_count =
+        u64::try_from(cells.len()).map_err(|_| ImageSourceBinaryError::CountOverflow)?;
+    let mut output = Vec::new();
+    append(&mut output, BINARY_MAGIC)?;
+    append(&mut output, &[BINARY_VERSION, kind])?;
+    append(&mut output, &size.width.to_le_bytes())?;
+    append(&mut output, &size.height.to_le_bytes())?;
+    append(&mut output, &cell_count.to_le_bytes())?;
+    if kind == 1 {
+        let index = u64::try_from(index).map_err(|_| ImageSourceBinaryError::CountOverflow)?;
+        append(&mut output, &index.to_le_bytes())?;
+    }
+
+    let mut start = 0;
+    while start < cells.len() {
+        let mut end = start + 1;
+        while end < cells.len() && cells[end] == cells[start] {
+            end += 1;
+        }
+        let run_length =
+            u64::try_from(end - start).map_err(|_| ImageSourceBinaryError::CountOverflow)?;
+        let mut encoded_run = [0; 20];
+        encoded_run[..8].copy_from_slice(&run_length.to_le_bytes());
+        let cell_length = encode_cell(cells[start], &mut encoded_run[8..]);
+        append(&mut output, &encoded_run[..8 + cell_length])?;
+        start = end;
+    }
+    Ok(output)
+}
+
+/// Deserializes an image source from the Clione binary format.
+pub fn from_binary(binary: &[u8]) -> Result<ImageSource, ImageSourceBinaryError> {
+    let mut reader = BinaryReader::new(binary);
+    if reader.read_array::<8>()? != *BINARY_MAGIC {
+        return Err(ImageSourceBinaryError::InvalidMagic);
+    }
+    let version = reader.read_u8()?;
+    if version != BINARY_VERSION {
+        return Err(ImageSourceBinaryError::UnsupportedVersion(version));
+    }
+    let kind = reader.read_u8()?;
+    if kind > 1 {
+        return Err(ImageSourceBinaryError::InvalidSourceKind(kind));
+    }
+    let size = Size::new(reader.read_u16()?, reader.read_u16()?);
+    let cell_count =
+        usize::try_from(reader.read_u64()?).map_err(|_| ImageSourceBinaryError::CountOverflow)?;
+    let index = if kind == 1 {
+        Some(
+            usize::try_from(reader.read_u64()?)
+                .map_err(|_| ImageSourceBinaryError::CountOverflow)?,
+        )
+    } else {
+        None
+    };
+
+    let mut cells = Vec::new();
+    cells
+        .try_reserve_exact(cell_count)
+        .map_err(|_| ImageSourceBinaryError::AllocationFailed)?;
+    while cells.len() < cell_count {
+        let run_length = usize::try_from(reader.read_u64()?)
+            .map_err(|_| ImageSourceBinaryError::CountOverflow)?;
+        let remaining = cell_count - cells.len();
+        if run_length == 0 || run_length > remaining {
+            return Err(ImageSourceBinaryError::InvalidRunLength);
+        }
+        let cell = reader.read_cell()?;
+        cells.resize(cells.len() + run_length, cell);
+    }
+    if !reader.is_empty() {
+        return Err(ImageSourceBinaryError::TrailingData);
+    }
+
+    match (kind, index) {
+        (0, None) => Ok(ImageSource::Single(Image { size, cells })),
+        (1, Some(index)) => Ok(ImageSource::Atlas(ImageAtlas { index, size, cells })),
+        _ => unreachable!("source kind was validated"),
+    }
+}
+
+/// Saves an image source to a Clione binary image file.
+pub fn save_binary(
+    path: impl AsRef<Path>,
+    source: &ImageSource,
+) -> Result<(), ImageSourceFileError> {
+    let binary = to_binary(source).map_err(ImageSourceFileError::BinarySerialize)?;
+    fs::write(path, binary).map_err(ImageSourceFileError::Io)
+}
+
+/// Reads an image source from a Clione binary image file.
+pub fn load_binary(path: impl AsRef<Path>) -> Result<ImageSource, ImageSourceFileError> {
+    let binary = fs::read(path).map_err(ImageSourceFileError::Io)?;
+    from_binary(&binary).map_err(ImageSourceFileError::BinaryDeserialize)
+}
+
+fn append(output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), ImageSourceBinaryError> {
+    output
+        .try_reserve(bytes.len())
+        .map_err(|_| ImageSourceBinaryError::AllocationFailed)?;
+    output.extend_from_slice(bytes);
+    Ok(())
+}
+
+fn encode_cell(cell: Cell, output: &mut [u8]) -> usize {
+    let glyph = cell.glyph.map(u32::from).unwrap_or(u32::MAX);
+    output[..4].copy_from_slice(&glyph.to_le_bytes());
+    let foreground_length = encode_color(cell.foreground, &mut output[4..]);
+    let background_offset = 4 + foreground_length;
+    let background_length = encode_color(cell.background, &mut output[background_offset..]);
+    background_offset + background_length
+}
+
+fn encode_color(color: Color, output: &mut [u8]) -> usize {
+    match color {
+        Color::Default => {
+            output[0] = 0;
+            1
+        }
+        Color::Indexed(index) => {
+            output[..2].copy_from_slice(&[1, index]);
+            2
+        }
+        Color::Rgb { r, g, b } => {
+            output[..4].copy_from_slice(&[2, r, g, b]);
+            4
+        }
+        Color::Transparent => {
+            output[0] = 3;
+            1
+        }
+    }
+}
+
+struct BinaryReader<'a> {
+    data: &'a [u8],
+    offset: usize,
+}
+
+impl<'a> BinaryReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, offset: 0 }
+    }
+
+    fn read_array<const N: usize>(&mut self) -> Result<[u8; N], ImageSourceBinaryError> {
+        let mut bytes = [0; N];
+        bytes.copy_from_slice(self.read_exact(N)?);
+        Ok(bytes)
+    }
+
+    fn read_exact(&mut self, length: usize) -> Result<&'a [u8], ImageSourceBinaryError> {
+        let end = self
+            .offset
+            .checked_add(length)
+            .ok_or(ImageSourceBinaryError::UnexpectedEnd)?;
+        let bytes = self
+            .data
+            .get(self.offset..end)
+            .ok_or(ImageSourceBinaryError::UnexpectedEnd)?;
+        self.offset = end;
+        Ok(bytes)
+    }
+
+    fn read_u8(&mut self) -> Result<u8, ImageSourceBinaryError> {
+        Ok(self.read_array::<1>()?[0])
+    }
+
+    fn read_u16(&mut self) -> Result<u16, ImageSourceBinaryError> {
+        Ok(u16::from_le_bytes(self.read_array()?))
+    }
+
+    fn read_u32(&mut self) -> Result<u32, ImageSourceBinaryError> {
+        Ok(u32::from_le_bytes(self.read_array()?))
+    }
+
+    fn read_u64(&mut self) -> Result<u64, ImageSourceBinaryError> {
+        Ok(u64::from_le_bytes(self.read_array()?))
+    }
+
+    fn read_color(&mut self) -> Result<Color, ImageSourceBinaryError> {
+        match self.read_u8()? {
+            0 => Ok(Color::Default),
+            1 => Ok(Color::Indexed(self.read_u8()?)),
+            2 => Ok(Color::Rgb {
+                r: self.read_u8()?,
+                g: self.read_u8()?,
+                b: self.read_u8()?,
+            }),
+            3 => Ok(Color::Transparent),
+            tag => Err(ImageSourceBinaryError::InvalidColorTag(tag)),
+        }
+    }
+
+    fn read_cell(&mut self) -> Result<Cell, ImageSourceBinaryError> {
+        let encoded_glyph = self.read_u32()?;
+        let glyph = if encoded_glyph == u32::MAX {
+            None
+        } else {
+            Some(
+                char::from_u32(encoded_glyph)
+                    .ok_or(ImageSourceBinaryError::InvalidGlyph(encoded_glyph))?,
+            )
+        };
+        Ok(Cell {
+            glyph,
+            foreground: self.read_color()?,
+            background: self.read_color()?,
+        })
+    }
+
+    fn is_empty(&self) -> bool {
+        self.offset == self.data.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +502,21 @@ mod tests {
                 b: 56,
             })
             .background(Color::Indexed(123))
+    }
+
+    fn assert_sources_equal(actual: ImageSource, expected: ImageSource) {
+        match (actual, expected) {
+            (ImageSource::Single(actual), ImageSource::Single(expected)) => {
+                assert_eq!(actual.size, expected.size);
+                assert_eq!(actual.cells, expected.cells);
+            }
+            (ImageSource::Atlas(actual), ImageSource::Atlas(expected)) => {
+                assert_eq!(actual.index, expected.index);
+                assert_eq!(actual.size, expected.size);
+                assert_eq!(actual.cells, expected.cells);
+            }
+            _ => panic!("image source variants differ"),
+        }
     }
 
     #[test]
@@ -242,8 +554,81 @@ mod tests {
     }
 
     #[test]
+    fn round_trips_single_image_in_binary_format() {
+        let source = ImageSource::Single(Image {
+            size: Size::new(4, 1),
+            cells: vec![
+                colored_cell(),
+                Cell::transparent(),
+                Cell::new('Z'),
+                Cell::new('Z'),
+            ],
+        });
+
+        let decoded = from_binary(&to_binary(&source).unwrap()).unwrap();
+
+        assert_sources_equal(decoded, source);
+    }
+
+    #[test]
+    fn round_trips_atlas_and_compresses_repeated_cells() {
+        let source = ImageSource::Atlas(ImageAtlas::new(
+            1,
+            Size::new(1_000, 1),
+            vec![Cell::new('R'); 2_000],
+        ));
+        let binary = to_binary(&source).unwrap();
+        assert!(binary.len() < 64);
+
+        let decoded = from_binary(&binary).unwrap();
+
+        assert_sources_equal(decoded, source);
+    }
+
+    #[test]
     fn rejects_invalid_ron() {
         assert!(from_ron("not an image source").is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_binary_headers_runs_and_trailing_data() {
+        assert!(matches!(
+            from_binary(b""),
+            Err(ImageSourceBinaryError::UnexpectedEnd)
+        ));
+
+        let source = ImageSource::Single(Image {
+            size: Size::new(1, 1),
+            cells: vec![Cell::transparent()],
+        });
+        let mut binary = to_binary(&source).unwrap();
+        binary[8] = BINARY_VERSION + 1;
+        assert!(matches!(
+            from_binary(&binary),
+            Err(ImageSourceBinaryError::UnsupportedVersion(version))
+                if version == BINARY_VERSION + 1
+        ));
+
+        let mut binary = to_binary(&source).unwrap();
+        binary[22..30].copy_from_slice(&0_u64.to_le_bytes());
+        assert!(matches!(
+            from_binary(&binary),
+            Err(ImageSourceBinaryError::InvalidRunLength)
+        ));
+
+        let mut binary = to_binary(&source).unwrap();
+        binary[34] = 255;
+        assert!(matches!(
+            from_binary(&binary),
+            Err(ImageSourceBinaryError::InvalidColorTag(255))
+        ));
+
+        let mut binary = to_binary(&source).unwrap();
+        binary.extend_from_slice(&[0]);
+        assert!(matches!(
+            from_binary(&binary),
+            Err(ImageSourceBinaryError::TrailingData)
+        ));
     }
 
     #[test]
@@ -264,5 +649,21 @@ mod tests {
         };
         assert_eq!(loaded.size, Size::new(1, 1));
         assert_eq!(loaded.cells, vec![colored_cell()]);
+    }
+
+    #[test]
+    fn saves_and_loads_a_binary_file() {
+        let path =
+            std::env::temp_dir().join(format!("clione-image-source-{}.bclimg", std::process::id()));
+        let source = ImageSource::Single(Image {
+            size: Size::new(1, 1),
+            cells: vec![colored_cell()],
+        });
+
+        save_binary(&path, &source).unwrap();
+        let loaded = load_binary(&path).unwrap();
+        fs::remove_file(path).unwrap();
+
+        assert_sources_equal(loaded, source);
     }
 }

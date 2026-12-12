@@ -290,7 +290,7 @@ pub(super) fn file_info(state: &EditorState) -> String {
 
 pub(super) fn instructions_for(mode: Mode, show_help: bool) -> &'static str {
     if show_help {
-        "Ctrl+S save | Ctrl+Q quit | Ctrl+Z/Y undo/redo | Ctrl+M mode | Ctrl+P command | Ctrl+L clear | F1 help | Ctrl+Arrows pan | resize W H | 0-based coords"
+        "Ctrl+S save | Ctrl+Q quit | Ctrl+Z/Y undo/redo | Ctrl+M mode | Ctrl+P command | Ctrl+L clear | F1 help | Ctrl+Arrows pan | resize W H | format ron|binary"
     } else {
         match mode {
             Mode::Text => {
@@ -303,7 +303,7 @@ pub(super) fn instructions_for(mode: Mode, show_help: bool) -> &'static str {
                 "Background: arrows move | Ctrl+arrows pan | d Default | t Transparent | [ ] Indexed | RGB 0..255: Ctrl+P, bg rgb 255 80 20, Enter"
             }
             Mode::Command => {
-                "Commands: save, quit, undo, redo, clear, resize W H, mode text|fg|bg | Colors: fg|bg default|transparent|indexed 42|rgb 255 80 20 | Enter"
+                "Commands: save, quit, undo, redo, clear, resize W H, format ron|binary, mode text|fg|bg | Colors: fg|bg default|transparent|indexed 42|rgb 255 80 20 | Enter"
             }
         }
     }

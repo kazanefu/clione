@@ -3,6 +3,7 @@ use std::{env, process::ExitCode};
 use clione::{DefaultPlugin, Size, prelude::App};
 
 mod cli;
+mod file;
 mod ui;
 
 fn main() -> ExitCode {

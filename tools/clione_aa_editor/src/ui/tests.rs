@@ -279,6 +279,52 @@ fn resizing_an_atlas_preserves_each_frame_and_current_index() {
 }
 
 #[test]
+fn format_command_switches_extension_and_saves_binary_or_ron() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let base = std::env::temp_dir().join(format!(
+        "clione-aa-editor-format-{}-{nonce}",
+        std::process::id()
+    ));
+    let ron_path = base.with_extension("climage");
+    let binary_path = base.with_extension("bclimg");
+    let mut state = EditorState::new(
+        ImageSource::Single(Image {
+            size: Size::new(1, 1),
+            cells: vec![Cell::new('F')],
+        }),
+        ron_path.clone(),
+    )
+    .unwrap();
+
+    state.mode = Mode::Command;
+    state.command = "format binary".to_owned();
+    assert!(!execute_command(&mut state));
+    assert_eq!(state.path, binary_path);
+    assert!(state.dirty);
+    save(&mut state);
+    assert_eq!(
+        clione_image::load_binary(&binary_path).unwrap().size(),
+        Size::new(1, 1)
+    );
+
+    state.mode = Mode::Command;
+    state.command = "format ron".to_owned();
+    assert!(!execute_command(&mut state));
+    assert_eq!(state.path, ron_path);
+    save(&mut state);
+    assert_eq!(
+        clione_image::load_ron(&ron_path).unwrap().size(),
+        Size::new(1, 1)
+    );
+
+    std::fs::remove_file(ron_path).unwrap();
+    std::fs::remove_file(binary_path).unwrap();
+}
+
+#[test]
 fn save_writes_climage_and_marks_document_clean() {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

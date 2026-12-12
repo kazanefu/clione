@@ -1,7 +1,7 @@
 use clione::prelude::*;
-use clione_image::save_ron;
 
 use super::state::{EditorState, MAX_EDIT_CELLS, Mode, Snapshot};
+use crate::file::{self, ImageFormat};
 
 pub(super) fn execute_command(state: &mut EditorState) -> bool {
     let command = state.command.trim().to_owned();
@@ -15,6 +15,18 @@ pub(super) fn execute_command(state: &mut EditorState) -> bool {
         "undo" => undo(state),
         "redo" => redo(state),
         "clear" => clear_canvas(state),
+        "format" => {
+            let format = match words.next() {
+                Some("ron" | "climage") => Some(ImageFormat::Ron),
+                Some("binary" | "bclimg") => Some(ImageFormat::Binary),
+                _ => None,
+            };
+            if words.next().is_some() || format.is_none() {
+                state.status = "Usage: format ron|binary".to_owned();
+            } else if let Some(format) = format {
+                set_format(state, format);
+            }
+        }
         "resize" | "size" => match parse_size(words) {
             Ok(size) => match resize_canvas(state, size) {
                 Ok(()) => {}
@@ -205,13 +217,36 @@ pub(super) fn finish_command(state: &mut EditorState, command: String) {
 }
 
 pub(super) fn save(state: &mut EditorState) {
-    match save_ron(&state.path, &state.source) {
+    match file::save_source(&state.path, &state.source) {
         Ok(()) => {
             state.dirty = false;
             state.quit_armed = false;
             state.status = format!("Saved {}", state.path.display());
         }
         Err(error) => state.status = format!("Save failed: {error}"),
+    }
+    state.ui_dirty = true;
+}
+
+pub(super) fn set_format(state: &mut EditorState, format: ImageFormat) {
+    match file::format_for_path(&state.path) {
+        Ok(current) if current == format => {
+            state.status = format!("Already using {} format", format.name());
+        }
+        Ok(_) => {
+            state.path = file::path_with_format(&state.path, format);
+            state.dirty = true;
+            state.quit_armed = false;
+            state.status = format!(
+                "Output format set to {} (.{}); save to write the new file",
+                format.name(),
+                match format {
+                    ImageFormat::Ron => "climage",
+                    ImageFormat::Binary => "bclimg",
+                }
+            );
+        }
+        Err(error) => state.status = error,
     }
     state.ui_dirty = true;
 }
