@@ -1,7 +1,7 @@
 use std::ops::{BitAnd, BitOr};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// A filter that determines which collision layers an entity belongs to and which layers it can collide with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionFilter {
     /// The collision layers that the entity belongs to.
     pub membership: CollisionLayers,
@@ -9,8 +9,8 @@ pub struct CollisionFilter {
     pub filters: CollisionLayers,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// A single collision layer represented as a bit in a 64-bit integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayer(u8);
 
 impl CollisionLayer {
@@ -29,8 +29,8 @@ impl CollisionLayer {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 /// A set of collision layers represented as a 64-bit integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayers(u64);
 
 impl CollisionLayers {
@@ -49,6 +49,11 @@ impl CollisionLayers {
         Self(bits)
     }
 
+    /// Creates a set containing a single layer.
+    pub const fn from_layer(layer: CollisionLayer) -> Self {
+        Self(layer.bits())
+    }
+
     /// Returns the bit representation of the collision layers.
     pub const fn bits(self) -> u64 {
         self.0
@@ -62,6 +67,28 @@ impl CollisionLayers {
     /// Checks if this set of collision layers intersects with another set.
     pub const fn intersects(self, other: Self) -> bool {
         (self.0 & other.0) != 0
+    }
+}
+
+impl CollisionFilter {
+    /// Returns whether both filters allow this pair to collide.
+    pub const fn allows(self, other: Self) -> bool {
+        self.filters.intersects(other.membership) && other.filters.intersects(self.membership)
+    }
+}
+
+impl Default for CollisionFilter {
+    fn default() -> Self {
+        Self {
+            membership: CollisionLayers::ALL,
+            filters: CollisionLayers::ALL,
+        }
+    }
+}
+
+impl Default for CollisionLayers {
+    fn default() -> Self {
+        Self::ALL
     }
 }
 
@@ -82,6 +109,14 @@ impl BitOr for CollisionLayers {
 
     fn bitor(self, rhs: Self) -> Self::Output {
         Self(self.0 | rhs.0)
+    }
+}
+
+impl BitOr<CollisionLayer> for CollisionLayer {
+    type Output = CollisionLayers;
+
+    fn bitor(self, rhs: CollisionLayer) -> Self::Output {
+        CollisionLayers(self.bits() | rhs.bits())
     }
 }
 

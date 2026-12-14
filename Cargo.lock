@@ -69,6 +69,7 @@ name = "clione_collision"
 version = "0.1.14"
 dependencies = [
  "clione_core 0.1.14",
+ "clione_render 0.1.14",
  "rayon",
 ]
 

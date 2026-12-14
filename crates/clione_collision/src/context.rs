@@ -1,8 +1,9 @@
 use clione_core::Vec2;
 
-/// A struct representing the context of a collision detection system.
-#[derive(Debug, Clone)]
+/// Additional information associated with a collision event.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CollisionContext {
-    /// The position of the collision context in world space.
+    /// A representative world-space point, currently the midpoint of the two
+    /// collider AABB centers.
     pub point: Vec2,
 }

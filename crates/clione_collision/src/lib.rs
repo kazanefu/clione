@@ -4,13 +4,21 @@
 mod collider;
 mod context;
 mod detection;
+mod error;
 mod event;
 mod filter;
 mod pair;
 mod plugin;
+mod spatial_hash_config;
+mod state;
 
 pub use collider::{Cells, Circle, Collider, ColliderShape, Rectangle};
 pub use context::CollisionContext;
+pub use detection::colliders_intersect;
+pub use error::{CollisionError, CollisionErrorKind};
 pub use event::CollisionEvent;
 pub use filter::{CollisionFilter, CollisionLayer, CollisionLayers};
 pub use pair::CollisionPair;
+pub use plugin::{CollisionPlugin, CollisionSet};
+pub use spatial_hash_config::{SpatialHashConfig, SpatialHashConfigError};
+pub use state::CollisionState;

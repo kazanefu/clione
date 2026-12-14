@@ -17,4 +17,5 @@ parallel = ["dep:rayon"]
 
 [dependencies]
 clione_core.workspace = true
+clione_render.workspace = true
 rayon = { version = "1.12.0", optional = true }
