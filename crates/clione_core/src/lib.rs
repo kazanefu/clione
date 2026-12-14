@@ -47,12 +47,12 @@ pub use query::{
 };
 pub use schedule::{
     IntoScheduleTarget, OnEnter, OnEvent, OnExit, OnMessage, ParamSystem, ReadOnlySystem, Schedule,
-    ScheduleError, ScheduleStage, ScheduleTarget, System, SystemId,
+    ScheduleError, ScheduleStage, ScheduleTarget, System, SystemId, SystemSet,
 };
 pub use state::State;
 pub use system_param::SystemContext;
 pub use time::{FixedTime, Time, VirtualTime};
-pub use transform::{GlobalTransform, Transform, TransformPlugin};
+pub use transform::{GlobalTransform, Transform, TransformPlugin, TransformPropagationSet};
 pub use types::{
     ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent,
     KeyboardModifiers, Layer, OutputFrame, Rect, Size, TerminalSize,

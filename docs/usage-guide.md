@@ -213,6 +213,23 @@ let update = app.add_system(ScheduleStage::Update, update_system);
 app.add_dependency(input, update).unwrap();
 ```
 
+For cross-plugin ordering, use public `SystemSet` marker types instead of
+depending on a plugin's individual system functions:
+
+```rust
+struct GameplaySet;
+impl SystemSet for GameplaySet {}
+
+app.add_set_dependency(InputProcessingSet, GameplaySet).unwrap();
+app.add_systems_in_set(ScheduleStage::Update, GameplaySet, update_system)
+    .unwrap();
+```
+
+`InputProcessingSet` is exported by `clione_input` and the `clione` prelude.
+Sets are tags, not execution containers; systems stay in their registered
+stage, and a set dependency orders every member of one set before every member
+of the other.
+
 `FixedTime` の蓄積時間が step を超えた回数だけ FixedUpdate が実行されます。
 `Time`、`VirtualTime`、`FixedTime` はゲーム速度、一時停止、固定刻みの制御に使います。
 

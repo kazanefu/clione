@@ -1,11 +1,16 @@
 use crate::{
     App, Children, Entity, GlobalTransform, Parent, Plugin, ScheduleStage, SystemContext,
-    Transform, With, Without,
+    SystemSet, Transform, With, Without,
     schedule::{IntoSystem, WithContext},
 };
 
 /// A plugin that propagates local transforms to `GlobalTransform` components.
 pub struct TransformPlugin;
+
+/// The system set containing transform propagation.
+pub struct TransformPropagationSet;
+
+impl SystemSet for TransformPropagationSet {}
 
 #[derive(Default)]
 struct TransformHierarchy {
@@ -15,7 +20,12 @@ struct TransformHierarchy {
 
 impl Plugin for TransformPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(ScheduleStage::PreUpdate, transform_propagate_system());
+        app.add_systems_in_set(
+            ScheduleStage::PreUpdate,
+            TransformPropagationSet,
+            transform_propagate_system(),
+        )
+        .expect("transform propagation system must be registered once");
     }
 }
 

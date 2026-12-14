@@ -5,5 +5,5 @@ mod tests;
 mod transform;
 
 pub use global_transform::GlobalTransform;
-pub use plugin::TransformPlugin;
+pub use plugin::{TransformPlugin, TransformPropagationSet};
 pub use transform::Transform;

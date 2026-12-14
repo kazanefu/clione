@@ -239,6 +239,28 @@ where
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct SystemId(usize);
 
+/// A type-level tag used to group systems for ordering constraints.
+///
+/// System sets do not create execution containers. Systems remain in their
+/// registered [`ScheduleStage`] and are ordered by dependencies between sets.
+/// The concrete type identifies the set; values of the same type refer to the
+/// same set.
+///
+/// ```
+/// use clione_core::{App, ScheduleStage, SystemSet, World};
+///
+/// struct InputSet;
+/// struct GameplaySet;
+/// impl SystemSet for InputSet {}
+/// impl SystemSet for GameplaySet {}
+///
+/// let mut app = App::new();
+/// app.add_set_dependency(InputSet, GameplaySet).unwrap();
+/// app.add_systems_in_set(ScheduleStage::Update, GameplaySet, |_world: &mut World| {});
+/// app.add_systems_in_set(ScheduleStage::Update, InputSet, |_world: &mut World| {});
+/// ```
+pub trait SystemSet: Send + Sync + 'static {}
+
 /// The fixed execution phases of a game tick.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
@@ -297,6 +319,7 @@ pub enum ScheduleError {
 
 struct SystemNode {
     stage: ScheduleStage,
+    set: Option<TypeId>,
     system: Box<dyn System>,
     dependencies: Vec<SystemId>,
 }
@@ -334,6 +357,7 @@ pub struct Schedule {
     on_event_systems: Vec<OnEventNode>,
     startup_ran: bool,
     system_ids: HashMap<TypeId, SystemId>,
+    set_dependencies: Vec<(TypeId, TypeId)>,
     execution_order_cache: [Vec<SystemId>; ScheduleStage::COUNT],
     dirty_stages: [bool; ScheduleStage::COUNT],
 }
@@ -353,8 +377,34 @@ impl Schedule {
     where
         S: System + 'static,
     {
-        let id = self.register_system::<_, S, _>(stage, system)?;
+        let id = self.register_system::<_, S, _>(stage, system, None)?;
         self.system_ids.entry(TypeId::of::<S>()).or_insert(id);
+        Ok(id)
+    }
+
+    /// Adds a system to a stage and tags it with a type-identified system set.
+    ///
+    /// The set does not own or execute the system; it only participates in
+    /// ordering constraints added with [`Schedule::add_set_dependency`].
+    pub fn add_systems_in_set<S, F, M>(
+        &mut self,
+        stage: ScheduleStage,
+        _set: S,
+        system: F,
+    ) -> Result<SystemId, ScheduleError>
+    where
+        S: SystemSet,
+        F: IntoSystem<M> + 'static,
+        M: 'static,
+    {
+        let system = system.into_system();
+        let id = self.register_system::<_, F, M>(stage, system, Some(TypeId::of::<S>()))?;
+        if let Err(error) = self.validate_ordering() {
+            self.systems.pop();
+            self.mark_order_dirty();
+            return Err(error);
+        }
+        self.system_ids.entry(TypeId::of::<F>()).or_insert(id);
         Ok(id)
     }
 
@@ -379,7 +429,7 @@ impl Schedule {
         let system = system.into_system();
         match target.into_schedule_target() {
             ScheduleTarget::Stage(stage) => {
-                let id = self.register_system::<_, F, _>(stage, system)?;
+                let id = self.register_system::<_, F, _>(stage, system, None)?;
                 self.system_ids.entry(TypeId::of::<F>()).or_insert(id);
             }
             ScheduleTarget::OnEnter {
@@ -416,9 +466,11 @@ impl Schedule {
         let id = SystemId(self.systems.len());
         self.systems.push(SystemNode {
             stage,
+            set: None,
             system: Box::new(ParamSystemAdapter { system }),
             dependencies: Vec::new(),
         });
+        self.mark_order_dirty();
         id
     }
 
@@ -463,9 +515,41 @@ impl Schedule {
             return Err(ScheduleError::Cycle);
         }
         self.systems[after.0].dependencies.push(before);
-        if self.update_execution_order(after_stage).is_err() {
+        self.mark_order_dirty();
+        if self.validate_ordering().is_err() {
             self.systems[after.0].dependencies.pop();
+            self.mark_order_dirty();
             return Err(ScheduleError::Cycle);
+        }
+        Ok(())
+    }
+
+    /// Makes every system in `before` run before every system in `after`.
+    ///
+    /// The constraint can be configured before either set has systems. Systems
+    /// added later are checked against the existing constraints.
+    pub fn add_set_dependency<Before, After>(
+        &mut self,
+        _before: Before,
+        _after: After,
+    ) -> Result<(), ScheduleError>
+    where
+        Before: SystemSet,
+        After: SystemSet,
+    {
+        let dependency = (TypeId::of::<Before>(), TypeId::of::<After>());
+        if dependency.0 == dependency.1 {
+            return Err(ScheduleError::Cycle);
+        }
+        if self.set_dependencies.contains(&dependency) {
+            return Ok(());
+        }
+        self.set_dependencies.push(dependency);
+        self.mark_order_dirty();
+        if let Err(error) = self.validate_ordering() {
+            self.set_dependencies.pop();
+            self.mark_order_dirty();
+            return Err(error);
         }
         Ok(())
     }
@@ -587,7 +671,8 @@ impl Schedule {
         &'a mut self,
         stage: ScheduleStage,
     ) -> Result<&'a Vec<SystemId>, ScheduleError> {
-        if !self.dirty_stages[stage as usize] {
+        let stage_index = stage as usize;
+        if self.dirty_stages[stage_index] {
             let ids: Vec<_> = self
                 .systems
                 .iter()
@@ -598,24 +683,91 @@ impl Schedule {
             let mut remaining = ids;
             while !remaining.is_empty() {
                 let next = remaining.iter().position(|id| {
-                    self.systems[id.0]
+                    let node = &self.systems[id.0];
+                    let direct_dependencies_satisfied = node
                         .dependencies
                         .iter()
-                        .all(|dependency| !remaining.contains(dependency))
+                        .all(|dependency| !remaining.contains(dependency));
+                    let set_dependencies_satisfied = node.set.map_or(true, |node_set| {
+                        self.set_dependencies
+                            .iter()
+                            .filter(|(_, after)| *after == node_set)
+                            .all(|(before, _)| {
+                                self.systems.iter().enumerate().all(|(index, candidate)| {
+                                    candidate.set != Some(*before)
+                                        || !remaining.contains(&SystemId(index))
+                                })
+                            })
+                    });
+                    direct_dependencies_satisfied && set_dependencies_satisfied
                 });
                 let Some(index) = next else {
                     return Err(ScheduleError::Cycle);
                 };
                 order.push(remaining.remove(index));
             }
-            self.execution_order_cache[stage as usize] = order;
+            self.execution_order_cache[stage_index] = order;
+            self.dirty_stages[stage_index] = false;
         }
-        Ok(&self.execution_order_cache[stage as usize])
+        Ok(&self.execution_order_cache[stage_index])
     }
+
+    fn mark_order_dirty(&mut self) {
+        self.dirty_stages.fill(true);
+    }
+
+    fn validate_ordering(&mut self) -> Result<(), ScheduleError> {
+        let mut sets = Vec::new();
+        for (before, after) in &self.set_dependencies {
+            if !sets.contains(before) {
+                sets.push(*before);
+            }
+            if !sets.contains(after) {
+                sets.push(*after);
+            }
+        }
+        let mut remaining = sets;
+        while !remaining.is_empty() {
+            let next = remaining.iter().position(|set| {
+                self.set_dependencies
+                    .iter()
+                    .all(|(before, after)| after != set || !remaining.contains(before))
+            });
+            let Some(index) = next else {
+                return Err(ScheduleError::Cycle);
+            };
+            remaining.remove(index);
+        }
+
+        for (before_set, after_set) in &self.set_dependencies {
+            for before in self
+                .systems
+                .iter()
+                .filter(|system| system.set == Some(*before_set))
+            {
+                for after in self
+                    .systems
+                    .iter()
+                    .filter(|system| system.set == Some(*after_set))
+                {
+                    if before.stage as usize > after.stage as usize {
+                        return Err(ScheduleError::InvalidStageOrder);
+                    }
+                }
+            }
+        }
+
+        for stage in ScheduleStage::ALL {
+            self.update_execution_order(stage)?;
+        }
+        Ok(())
+    }
+
     fn register_system<S, F, M>(
         &mut self,
         stage: ScheduleStage,
         system: S,
+        set: Option<TypeId>,
     ) -> Result<SystemId, ScheduleError>
     where
         S: System + 'static,
@@ -628,9 +780,11 @@ impl Schedule {
         let id = SystemId(self.systems.len());
         self.systems.push(SystemNode {
             stage,
+            set,
             system: Box::new(system),
             dependencies: Vec::new(),
         });
+        self.mark_order_dirty();
         Ok(id)
     }
 
@@ -654,6 +808,18 @@ impl Schedule {
 }
 
 impl ScheduleStage {
+    const ALL: [Self; 9] = [
+        Self::Startup,
+        Self::PreInput,
+        Self::Input,
+        Self::PreUpdate,
+        Self::Update,
+        Self::FixedUpdate,
+        Self::PostUpdate,
+        Self::RenderPrepare,
+        Self::Render,
+    ];
+
     const TICK: [Self; 7] = [
         Self::PreInput,
         Self::Input,
@@ -664,4 +830,42 @@ impl ScheduleStage {
         Self::Render,
     ];
     const COUNT: usize = 9;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct InputSet;
+    struct GameplaySet;
+
+    impl SystemSet for InputSet {}
+    impl SystemSet for GameplaySet {}
+
+    #[test]
+    fn execution_order_cache_is_reused_between_runs_and_refreshed_after_set_changes() {
+        let mut world = World::new();
+        let mut schedule = Schedule::new();
+        let stage_index = ScheduleStage::Update as usize;
+
+        schedule
+            .add_systems_in_set(ScheduleStage::Update, InputSet, |_world: &mut World| {})
+            .unwrap();
+        assert!(!schedule.dirty_stages[stage_index]);
+
+        schedule.run_stage(ScheduleStage::Update, &mut world);
+        let cached_order = schedule.execution_order_cache[stage_index].as_ptr();
+        schedule.run_stage(ScheduleStage::Update, &mut world);
+        assert_eq!(
+            schedule.execution_order_cache[stage_index].as_ptr(),
+            cached_order
+        );
+        assert!(!schedule.dirty_stages[stage_index]);
+
+        schedule.add_set_dependency(InputSet, GameplaySet).unwrap();
+        schedule
+            .add_systems_in_set(ScheduleStage::Update, GameplaySet, |_world: &mut World| {})
+            .unwrap();
+        assert!(!schedule.dirty_stages[stage_index]);
+    }
 }

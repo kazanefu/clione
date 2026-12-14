@@ -189,23 +189,29 @@ impl Plugin for InvadersPlugin {
             }
         }
 
+        struct SimulationSet;
+        struct HudSet;
+        impl SystemSet for SimulationSet {}
+        impl SystemSet for HudSet {}
+
         app.insert_resource(GameState::default())
-            .insert_resource(bullet_images)
-            .add_systems(ScheduleStage::Update, player_input)
-            .add_systems(ScheduleStage::Update, move_invaders)
-            .add_systems(ScheduleStage::Update, fire_invaders)
-            .add_systems(ScheduleStage::Update, move_bullets)
-            .add_systems(ScheduleStage::Update, resolve_hits)
-            .add_systems(ScheduleStage::Update, update_outcome)
-            .add_systems(ScheduleStage::Update, update_hud);
-        let outcome_system = app
-            .system_id(update_outcome)
-            .expect("update_outcome system not found");
-        let hud_system = app
-            .system_id(update_hud)
-            .expect("update_hud system not found");
-        app.add_dependency(outcome_system, hud_system)
-            .expect("update_hud must run after update_outcome");
+            .insert_resource(bullet_images);
+        app.add_set_dependency(SimulationSet, HudSet)
+            .expect("simulation and HUD sets must have an acyclic order");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, player_input)
+            .expect("player input system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, move_invaders)
+            .expect("invader movement system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, fire_invaders)
+            .expect("invader firing system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, move_bullets)
+            .expect("bullet movement system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, resolve_hits)
+            .expect("hit resolution system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, SimulationSet, update_outcome)
+            .expect("outcome system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, HudSet, update_hud)
+            .expect("HUD system must be registered once");
     }
 }
 

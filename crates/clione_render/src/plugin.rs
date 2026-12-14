@@ -1,6 +1,16 @@
-use clione_core::{Assets, Plugin, ScheduleStage};
+use clione_core::{Assets, Plugin, ScheduleStage, SystemSet};
 
 use crate::{CellsSprite, ImageSource, Sprite, TextSprite};
+
+/// Clears the output frame before sprite systems render into it.
+pub struct RenderFrameClearSet;
+
+impl SystemSet for RenderFrameClearSet {}
+
+/// Renders sprite components into the output frame.
+pub struct RenderSpritesSet;
+
+impl SystemSet for RenderSpritesSet {}
 
 /// A default render plugin that adds the necessary resources for rendering.
 pub struct DefaultRenderPlugin {
@@ -12,40 +22,31 @@ impl Plugin for DefaultRenderPlugin {
     fn build(&self, app: &mut clione_core::App) {
         app.insert_resource(Assets::<&'static str, ImageSource>::new());
         app.insert_resource(clione_core::OutputFrame::new(self.output_frame_size));
-        app.add_systems(
+        app.add_set_dependency(RenderFrameClearSet, RenderSpritesSet)
+            .expect("render system sets must have an acyclic order");
+        app.add_systems_in_set(
             ScheduleStage::RenderPrepare,
+            RenderFrameClearSet,
             crate::render_systems::clear_output_frame,
-        );
-        app.add_systems(
+        )
+        .expect("output frame clear system must be registered once");
+        app.add_systems_in_set(
             ScheduleStage::RenderPrepare,
+            RenderSpritesSet,
             crate::render_systems::render_sprite::<Sprite>,
         )
-        .add_systems(
+        .expect("sprite render system must be registered once");
+        app.add_systems_in_set(
             ScheduleStage::RenderPrepare,
+            RenderSpritesSet,
             crate::render_systems::render_sprite::<TextSprite>,
         )
-        .add_systems(
+        .expect("text sprite render system must be registered once");
+        app.add_systems_in_set(
             ScheduleStage::RenderPrepare,
+            RenderSpritesSet,
             crate::render_systems::render_sprite::<CellsSprite>,
-        );
-
-        let _ = app.add_dependency(
-            app.system_id(crate::render_systems::clear_output_frame)
-                .expect("clear_output_frame system not found"),
-            app.system_id(crate::render_systems::render_sprite::<Sprite>)
-                .expect("render_sprite::<Sprite> system not found"),
-        );
-        let _ = app.add_dependency(
-            app.system_id(crate::render_systems::clear_output_frame)
-                .expect("clear_output_frame system not found"),
-            app.system_id(crate::render_systems::render_sprite::<TextSprite>)
-                .expect("render_sprite::<TextSprite> system not found"),
-        );
-        let _ = app.add_dependency(
-            app.system_id(crate::render_systems::clear_output_frame)
-                .expect("clear_output_frame system not found"),
-            app.system_id(crate::render_systems::render_sprite::<CellsSprite>)
-                .expect("render_sprite::<CellsSprite> system not found"),
-        );
+        )
+        .expect("cell sprite render system must be registered once");
     }
 }

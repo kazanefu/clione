@@ -3,5 +3,5 @@ mod plugin;
 mod raw_mode;
 mod terminal_input;
 
-pub use plugin::TerminalInputPlugin;
+pub use plugin::{TerminalInputPlugin, TerminalInputSet};
 pub use terminal_input::TerminalInput;

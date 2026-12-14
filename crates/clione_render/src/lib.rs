@@ -14,5 +14,5 @@ mod tests;
 
 pub use camera::Camera;
 pub use image::{Image, ImageAtlas, ImageSource};
-pub use plugin::DefaultRenderPlugin;
+pub use plugin::{DefaultRenderPlugin, RenderFrameClearSet, RenderSpritesSet};
 pub use sprite::{CellsSprite, RenderableSprite, Sprite, TextSprite};

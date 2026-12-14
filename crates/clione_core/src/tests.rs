@@ -12,6 +12,14 @@ struct Name(&'static str);
 
 struct Marker;
 
+struct InputSet;
+struct GameplaySet;
+struct RenderSet;
+
+impl SystemSet for InputSet {}
+impl SystemSet for GameplaySet {}
+impl SystemSet for RenderSet {}
+
 #[derive(Clone, PartialEq)]
 enum Screen {
     Menu,
@@ -191,6 +199,77 @@ fn dependencies_override_registration_order() {
     schedule.run(&mut world);
 
     assert_eq!(world.resource::<Vec<u8>>().unwrap(), &vec![1, 2]);
+}
+
+#[test]
+fn system_set_dependencies_order_members_without_becoming_execution_containers() {
+    let mut world = World::new();
+    world.insert_resource(Vec::<u8>::new());
+    let mut schedule = Schedule::new();
+
+    schedule.add_set_dependency(InputSet, GameplaySet).unwrap();
+    schedule
+        .add_systems_in_set(ScheduleStage::Update, GameplaySet, |world: &mut World| {
+            world.resource_mut::<Vec<u8>>().unwrap().push(3);
+        })
+        .unwrap();
+    schedule
+        .add_systems_in_set(ScheduleStage::Update, InputSet, |world: &mut World| {
+            world.resource_mut::<Vec<u8>>().unwrap().push(1);
+        })
+        .unwrap();
+    schedule
+        .add_systems_in_set(ScheduleStage::Update, InputSet, |world: &mut World| {
+            world.resource_mut::<Vec<u8>>().unwrap().push(2);
+        })
+        .unwrap();
+
+    schedule.run_stage(ScheduleStage::Update, &mut world);
+
+    assert_eq!(world.resource::<Vec<u8>>().unwrap(), &vec![1, 2, 3]);
+}
+
+#[test]
+fn system_set_dependencies_validate_cycles_and_stage_order() {
+    let mut schedule = Schedule::new();
+    schedule.add_set_dependency(InputSet, GameplaySet).unwrap();
+    assert_eq!(
+        schedule.add_set_dependency(GameplaySet, InputSet),
+        Err(ScheduleError::Cycle)
+    );
+
+    schedule
+        .add_systems_in_set(ScheduleStage::Update, InputSet, |_world: &mut World| {})
+        .unwrap();
+    assert_eq!(
+        schedule.add_systems_in_set(
+            ScheduleStage::PreUpdate,
+            GameplaySet,
+            |_world: &mut World| {},
+        ),
+        Err(ScheduleError::InvalidStageOrder)
+    );
+
+    schedule
+        .add_systems_in_set(ScheduleStage::PreUpdate, RenderSet, |_world: &mut World| {})
+        .unwrap();
+}
+
+#[test]
+fn system_set_and_individual_dependencies_share_cycle_validation() {
+    let mut schedule = Schedule::new();
+    schedule.add_set_dependency(InputSet, GameplaySet).unwrap();
+    let gameplay = schedule
+        .add_systems_in_set(ScheduleStage::Update, GameplaySet, |_world: &mut World| {})
+        .unwrap();
+    let input = schedule
+        .add_systems_in_set(ScheduleStage::Update, InputSet, |_world: &mut World| {})
+        .unwrap();
+
+    assert_eq!(
+        schedule.add_dependency(gameplay, input),
+        Err(ScheduleError::Cycle)
+    );
 }
 
 #[test]

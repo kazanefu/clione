@@ -4,6 +4,11 @@ use clione_core::*;
 
 use crate::TerminalRenderer;
 
+/// The set containing terminal output rendering.
+pub struct TerminalRenderSet;
+
+impl SystemSet for TerminalRenderSet {}
+
 /// A plugin that adds terminal rendering to the app.
 pub struct TerminalRenderPlugin;
 
@@ -17,7 +22,8 @@ impl Plugin for TerminalRenderPlugin {
             .expect("failed to enter alternate screen");
         renderer.hide_cursor().expect("failed to hide cursor");
         app.insert_resource(renderer);
-        app.add_systems(ScheduleStage::Render, render);
+        app.add_systems_in_set(ScheduleStage::Render, TerminalRenderSet, render)
+            .expect("terminal rendering system must be registered once");
         app.add_exit_hook(|world| {
             let restore_error = world
                 .resource_mut::<TerminalRenderer<Stdout>>()

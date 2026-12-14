@@ -18,6 +18,11 @@ pub(crate) struct EditorPlugin {
 
 impl Plugin for EditorPlugin {
     fn build(&self, app: &mut App) {
+        struct EditorInputSet;
+        struct EditorRefreshSet;
+        impl SystemSet for EditorInputSet {}
+        impl SystemSet for EditorRefreshSet {}
+
         let mut state = self.state.clone();
         state.display_width = usize::from(self.frame_size.width);
         state.frame_size = self.frame_size;
@@ -90,16 +95,12 @@ impl Plugin for EditorPlugin {
         spawn_label(app, UiElement::Command, 0, instruction_y + 2, 10, Layer(1));
         spawn_label(app, UiElement::Cursor, 0, 2, 100, Layer(0));
 
-        app.add_systems(ScheduleStage::Update, handle_editor_input)
-            .add_systems(ScheduleStage::Update, refresh_editor_view);
-        let input = app
-            .system_id(handle_editor_input)
-            .expect("editor input system was just added");
-        let refresh = app
-            .system_id(refresh_editor_view)
-            .expect("editor refresh system was just added");
-        app.add_dependency(input, refresh)
-            .expect("editor refresh must run after input");
+        app.add_set_dependency(EditorInputSet, EditorRefreshSet)
+            .expect("editor system sets must have an acyclic order");
+        app.add_systems_in_set(ScheduleStage::Update, EditorInputSet, handle_editor_input)
+            .expect("editor input system must be registered once");
+        app.add_systems_in_set(ScheduleStage::Update, EditorRefreshSet, refresh_editor_view)
+            .expect("editor refresh system must be registered once");
     }
 }
 

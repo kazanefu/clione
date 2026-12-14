@@ -1,6 +1,6 @@
 use crate::{
     FixedTime, IntoScheduleTarget, Plugin, ReadOnlySystem, Schedule, ScheduleError, ScheduleStage,
-    State, System, SystemId, Time, VirtualTime, World, schedule::IntoSystem,
+    State, System, SystemId, SystemSet, Time, VirtualTime, World, schedule::IntoSystem,
 };
 use std::time::Instant;
 
@@ -84,8 +84,9 @@ impl App {
 
     /// Registers a mutable system and returns its identifier.
     ///
-    /// Use the identifier with [`App::add_dependency`] when explicit ordering
-    /// is required between regular stage systems.
+    /// Use the identifier with [`App::add_dependency`] for precise system
+    /// ordering, or [`App::add_systems_in_set`] to tag it for set-level
+    /// ordering.
     pub fn add_system<F>(
         &mut self,
         stage: ScheduleStage,
@@ -95,6 +96,23 @@ impl App {
         F: System + 'static,
     {
         self.schedule.add_system(stage, system)
+    }
+
+    /// Registers a mutable system in a stage and tags it with a system set.
+    ///
+    /// The returned identifier can also be used with [`App::add_dependency`].
+    pub fn add_systems_in_set<S, F, M>(
+        &mut self,
+        stage: ScheduleStage,
+        set: S,
+        system: F,
+    ) -> Result<SystemId, ScheduleError>
+    where
+        S: SystemSet,
+        F: IntoSystem<M> + 'static,
+        M: 'static,
+    {
+        self.schedule.add_systems_in_set(stage, set, system)
     }
 
     /// Adds a system that receives a [`SystemContext`](crate::SystemContext) and returns its ID.
@@ -112,6 +130,22 @@ impl App {
         after: SystemId,
     ) -> Result<&mut Self, ScheduleError> {
         self.schedule.add_dependency(before, after)?;
+        Ok(self)
+    }
+
+    /// Orders all systems in `before` ahead of all systems in `after`.
+    ///
+    /// This can be called before systems are registered with either set.
+    pub fn add_set_dependency<Before, After>(
+        &mut self,
+        before: Before,
+        after: After,
+    ) -> Result<&mut Self, ScheduleError>
+    where
+        Before: SystemSet,
+        After: SystemSet,
+    {
+        self.schedule.add_set_dependency(before, after)?;
         Ok(self)
     }
 

@@ -1,4 +1,4 @@
-use clione_core::{App, InputEvent, Plugin, ScheduleStage, SystemContext};
+use clione_core::{App, InputEvent, Plugin, ScheduleStage, SystemContext, SystemSet};
 use clione_input::{InputMode, InputSettings};
 use std::sync::{
     OnceLock,
@@ -9,6 +9,11 @@ use super::TerminalInput;
 
 static CTRL_C_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CTRL_C_HANDLER: OnceLock<Result<(), String>> = OnceLock::new();
+
+/// The set containing terminal input polling.
+pub struct TerminalInputSet;
+
+impl SystemSet for TerminalInputSet {}
 
 /// A plugin that reads terminal input and publishes [`InputEvent`] messages.
 ///
@@ -28,7 +33,12 @@ impl Plugin for TerminalInputPlugin {
         input.set_ctrl_c_handler_result(ctrl_c_handler_result);
         app.insert_resource(input);
         app.add_message::<InputEvent>();
-        app.add_systems(ScheduleStage::PreInput, poll_terminal_input);
+        app.add_systems_in_set(
+            ScheduleStage::PreInput,
+            TerminalInputSet,
+            poll_terminal_input,
+        )
+        .expect("terminal input polling system must be registered once");
         app.add_exit_hook(|world| {
             if let Some(input) = world.resource_mut::<TerminalInput>()
                 && let Err(error) = input.shutdown()

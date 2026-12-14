@@ -8,7 +8,7 @@ mod settings;
 mod text;
 
 pub use keyboard::{KeyIdentifier, KeyboardInput};
-pub use plugin::InputPlugin;
+pub use plugin::{InputPlugin, InputProcessingSet, InputResetSet};
 pub use settings::{InputMode, InputSettings, KeyCodeSupport, TerminalCapabilities};
 pub use text::TextInput;
 
