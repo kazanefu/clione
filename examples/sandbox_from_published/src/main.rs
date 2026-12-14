@@ -156,7 +156,7 @@ impl Plugin for InvadersPlugin {
         world.insert(camera, Transform::default());
 
         let hud = world.spawn();
-        let mut hud_text = TextSprite::new(String::with_capacity(VIEW_SIZE.width as usize));
+        let mut hud_text = TextSprite::new(&String::with_capacity(VIEW_SIZE.width as usize));
         hud_text.priority = i32::MAX;
         hud_text.foreground_color = Color::Rgb {
             r: 100,
