@@ -64,6 +64,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "clione_collision"
+version = "0.1.13"
+dependencies = [
+ "clione_core 0.1.13",
+]
+
+[[package]]
 name = "clione_core"
 version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
