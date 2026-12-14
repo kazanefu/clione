@@ -1,14 +1,12 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+#![warn(missing_docs)]
+//! A collision detection library for the clione game engine.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+mod collider;
+mod detection;
+mod event;
+mod filter;
+mod pair;
+mod plugin;
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use collider::{Cells, Circle, Collider, ColliderShape, Rectangle};
+pub use filter::{CollisionFilter, CollisionLayer, CollisionLayers};
