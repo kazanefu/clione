@@ -1,9 +1,7 @@
 use clione::{clione_render::Camera, from_ron, prelude::*};
 #[cfg(feature = "parallel")]
 use clione_collision::ParallelCollisionConfig;
-use clione_collision::{
-    Collider, ColliderShape, CollisionEvent, CollisionPlugin, CollisionSet, Rectangle,
-};
+use clione_collision::{Collider, ColliderShape, CollisionEvent, CollisionSet, Rectangle};
 
 const VIEW_SIZE: Size = Size::new(80, 24);
 const PLAYER_Y: f32 = 21.0;
@@ -28,7 +26,6 @@ fn main() {
     app.add_plugins(DefaultPlugin {
         output_frame_size: VIEW_SIZE,
     })
-    .add_plugins(CollisionPlugin)
     .add_plugins(InvadersPlugin);
     app.run();
 }
@@ -630,7 +627,7 @@ mod tests {
                 output_frame_size: VIEW_SIZE,
             })
             .add_plugins(InputPlugin)
-            .add_plugins(CollisionPlugin)
+            .add_plugins(clione_collision::CollisionPlugin)
             .add_plugins(InvadersPlugin);
         app
     }

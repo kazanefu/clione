@@ -6,6 +6,7 @@ mod plugins;
 
 pub use plugins::DefaultPlugin;
 
+pub use clione_collision;
 pub use clione_core;
 pub use clione_core::{
     Added, Affine2, App, AppExit, Assets, ButtonState, Cell, Changed, Color, Commands, Entity,

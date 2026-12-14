@@ -36,6 +36,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 name = "clione"
 version = "0.1.14"
 dependencies = [
+ "clione_collision",
  "clione_core 0.1.14",
  "clione_image 0.1.14",
  "clione_input 0.1.14",

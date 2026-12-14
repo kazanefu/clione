@@ -62,6 +62,14 @@ fn main() {
 
 ### Terminal Input and Output Support
 
+### Collision Detection
+
+`DefaultPlugin` includes collision detection, using a single thread by default. Enable the
+`parallel` feature to use parallel narrow-phase checks:
+
+```toml
+clione = { version = "0.1.14", features = ["parallel"] }
+```
 
 ### Cross-platform Support
 

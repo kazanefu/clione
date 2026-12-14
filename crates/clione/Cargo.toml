@@ -10,9 +10,14 @@ readme = "README.md"
 keywords = ["game-engine", "gamedev"]
 categories = ["game-development"]
 
+[features]
+default = []
+parallel = ["clione_collision/parallel"]
+
 [dependencies]
 clione_core.workspace = true
 clione_render.workspace = true
 clione_input.workspace = true
 clione_terminal.workspace = true
 clione_image.workspace = true
+clione_collision.workspace = true
