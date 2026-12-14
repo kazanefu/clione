@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use clione_core::{GlobalTransform, Query, Transform, Vec2};
+use clione_core::{GlobalTransform, Parent, Query, Transform, Vec2};
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 use crate::{
     Collider, ColliderShape, CollisionContext, CollisionError, CollisionEvent, CollisionPair,
-    SpatialHashConfig,
+    ParallelCollisionConfig, SpatialHashConfig,
     detection::{ColliderProxy, colliders_intersect, generate_candidates, shape_aabb},
 };
 
@@ -50,20 +50,21 @@ impl CollisionState {
         collider_query: &Query<'world, &'world Collider>,
         global_query: &Query<'world, &'world GlobalTransform>,
         transform_query: &Query<'world, &'world Transform>,
+        parent_query: &Query<'world, &'world Parent>,
         spatial_hash_config: SpatialHashConfig,
+        _parallel_config: ParallelCollisionConfig,
     ) {
         self.colliders.clear();
         self.pending_errors.clear();
         for (entity, collider) in collider_query.iter() {
-            let entity_origin = global_query
-                .get(entity)
-                .map(GlobalTransform::translation)
-                .or_else(|| {
-                    transform_query
-                        .get(entity)
-                        .map(|transform| transform.translation)
-                })
-                .unwrap_or(Vec2::ZERO);
+            let local_origin = transform_query.get(entity).map(|t| t.translation);
+            let global_origin = global_query.get(entity).map(GlobalTransform::translation);
+            let entity_origin = if parent_query.get(entity).is_some() {
+                global_origin.or(local_origin)
+            } else {
+                local_origin.or(global_origin)
+            }
+            .unwrap_or(Vec2::ZERO);
             let origin = entity_origin + collider.offset;
             let aabb = match shape_aabb(&collider.shape, origin) {
                 Ok(Some(aabb)) => aabb,
@@ -92,7 +93,7 @@ impl CollisionState {
 
         self.current.clear();
         #[cfg(feature = "parallel")]
-        {
+        if self.candidates.len() >= _parallel_config.minimum_candidate_count() {
             self.candidate_list.clear();
             self.candidate_list.extend(self.candidates.iter().copied());
             if self.candidate_list.is_empty() {
@@ -124,20 +125,20 @@ impl CollisionState {
             for (pair, context) in self.parallel_results.iter().flatten().copied() {
                 self.current.insert(pair, context);
             }
+        } else {
+            for &(a_index, b_index) in &self.candidates {
+                if let Some((pair, context)) =
+                    detect_candidate(a_index, b_index, &self.colliders, collider_query)
+                {
+                    self.current.insert(pair, context);
+                }
+            }
         }
         #[cfg(not(feature = "parallel"))]
         for &(a_index, b_index) in &self.candidates {
-            let a = self.colliders[a_index];
-            let b = self.colliders[b_index];
-            let a_shape = &collider_query
-                .get(a.entity)
-                .expect("collider query entity remains available")
-                .shape;
-            let b_shape = &collider_query
-                .get(b.entity)
-                .expect("collider query entity remains available")
-                .shape;
-            if let Some((pair, context)) = intersecting_pair(a, a_shape, b, b_shape) {
+            if let Some((pair, context)) =
+                detect_candidate(a_index, b_index, &self.colliders, collider_query)
+            {
                 self.current.insert(pair, context);
             }
         }
@@ -163,6 +164,25 @@ impl CollisionState {
         std::mem::swap(&mut self.previous, &mut self.current);
         self.current.clear();
     }
+}
+
+fn detect_candidate<'world>(
+    a_index: usize,
+    b_index: usize,
+    colliders: &[ColliderProxy],
+    collider_query: &Query<'world, &'world Collider>,
+) -> Option<(CollisionPair, CollisionContext)> {
+    let a = colliders[a_index];
+    let b = colliders[b_index];
+    let a_shape = &collider_query
+        .get(a.entity)
+        .expect("collider query entity remains available")
+        .shape;
+    let b_shape = &collider_query
+        .get(b.entity)
+        .expect("collider query entity remains available")
+        .shape;
+    intersecting_pair(a, a_shape, b, b_shape)
 }
 
 fn intersecting_pair(

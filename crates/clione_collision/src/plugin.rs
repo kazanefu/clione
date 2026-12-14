@@ -1,6 +1,9 @@
 use clione_core::{Plugin, ScheduleStage, SystemContext, SystemSet, TransformPropagationSet};
 
-use crate::{Collider, CollisionError, CollisionEvent, SpatialHashConfig, state::CollisionState};
+use crate::{
+    Collider, CollisionError, CollisionEvent, ParallelCollisionConfig, SpatialHashConfig,
+    state::CollisionState,
+};
 
 /// Adds collision detection, persistent collision state, and collision messages.
 pub struct CollisionPlugin;
@@ -18,6 +21,9 @@ impl Plugin for CollisionPlugin {
         if app.world().resource::<SpatialHashConfig>().is_none() {
             app.insert_resource(SpatialHashConfig::default());
         }
+        if app.world().resource::<ParallelCollisionConfig>().is_none() {
+            app.insert_resource(ParallelCollisionConfig::default());
+        }
         app.add_set_dependency(TransformPropagationSet, CollisionSet)
             .expect("transform propagation must precede collision detection");
         app.add_systems_in_set(
@@ -33,9 +39,13 @@ fn collision_detection_system(ctx: &mut SystemContext<'_>) {
     let collider_query = ctx.query::<&Collider>();
     let global_query = ctx.query::<&clione_core::GlobalTransform>();
     let transform_query = ctx.query::<&clione_core::Transform>();
+    let parent_query = ctx.query::<&clione_core::Parent>();
     let spatial_hash_config = *ctx
         .resource::<SpatialHashConfig>()
         .expect("CollisionPlugin must insert SpatialHashConfig");
+    let parallel_config = *ctx
+        .resource::<ParallelCollisionConfig>()
+        .expect("CollisionPlugin must insert ParallelCollisionConfig");
     let state = ctx
         .resource_mut::<CollisionState>()
         .expect("CollisionPlugin must insert CollisionState");
@@ -43,7 +53,9 @@ fn collision_detection_system(ctx: &mut SystemContext<'_>) {
         &collider_query,
         &global_query,
         &transform_query,
+        &parent_query,
         spatial_hash_config,
+        parallel_config,
     );
 
     let mut writer = ctx.message_writer::<CollisionEvent>();

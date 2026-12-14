@@ -5,5 +5,9 @@ version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+parallel = ["clione_collision/parallel"]
+
 [dependencies]
 clione = { path = "../../crates/clione" }
+clione_collision.workspace = true

@@ -431,6 +431,7 @@ name = "sandbox"
 version = "0.1.14"
 dependencies = [
  "clione 0.1.14",
+ "clione_collision",
 ]
 
 [[package]]
