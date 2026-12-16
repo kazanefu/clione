@@ -2,6 +2,7 @@ use crate::image::ImageSource;
 use clione_core::*;
 
 /// A sprite is a collection of cells that can be rendered.
+#[derive(Debug, Clone)]
 pub struct Sprite {
     /// The priority of the sprite. Sprites with higher priority will be rendered on top of sprites with lower priority.
     pub priority: i32,
@@ -70,6 +71,7 @@ impl Sprite {
 }
 
 /// A single-line text sprite rendered as one cell per character.
+#[derive(Debug, Clone)]
 pub struct TextSprite {
     /// Single-line text converted to one cell per character for rendering.
     pub text: String,
@@ -193,6 +195,7 @@ impl RenderableSprite for TextSprite {
 }
 
 /// A sprite that is defined by a collection of cells, rather than an image.
+#[derive(Debug, Clone)]
 pub struct CellsSprite {
     /// The cells of the sprite. This is the collection of cells that will be rendered.
     pub cells: Vec<Cell>,
