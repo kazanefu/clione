@@ -58,9 +58,9 @@ fn poll_terminal_input(context: &mut SystemContext<'_>) {
     let Some(input) = context.resource_mut::<TerminalInput>() else {
         return;
     };
-    let result = input.set_mode(mode).and_then(|()| input.poll_events());
-    let events = match result {
-        Ok(events) => events,
+
+    match input.set_mode(mode).and_then(|()| input.poll_events()) {
+        Ok(_) => {}
         Err(error) => {
             input.record_error(error);
             if let Some(exit) = context.resource_mut::<clione_core::AppExit>() {
@@ -68,23 +68,22 @@ fn poll_terminal_input(context: &mut SystemContext<'_>) {
             }
             return;
         }
-    };
+    }
 
-    let mut events = events;
     if ctrl_c_requested {
-        events.push(InputEvent::Quit);
+        input.event_buffer.push(InputEvent::Quit);
         if let Some(exit) = context.resource_mut::<clione_core::AppExit>() {
             exit.request();
         }
     }
-    write_events(context, events);
+    write_events(context, &input.event_buffer);
 }
 
-fn write_events(context: &mut SystemContext<'_>, events: Vec<InputEvent>) {
+fn write_events(context: &mut SystemContext<'_>, events: &[InputEvent]) {
     if !events.is_empty() {
         let mut writer = context.message_writer::<InputEvent>();
         for event in events {
-            writer.write(event);
+            writer.write(event.clone());
         }
     }
 }

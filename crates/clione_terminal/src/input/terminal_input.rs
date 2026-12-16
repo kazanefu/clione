@@ -18,6 +18,7 @@ pub struct TerminalInput {
     current_mode: InputMode,
     last_error: Option<io::Error>,
     ctrl_c_handler_error: Option<String>,
+    pub(super) event_buffer: Vec<InputEvent>,
 }
 
 impl TerminalInput {
@@ -47,18 +48,18 @@ impl TerminalInput {
     ///
     /// Returns immediately when there is no pending input, and returns no
     /// events unless raw mode is active.
-    pub fn poll_events(&mut self) -> io::Result<Vec<InputEvent>> {
+    pub fn poll_events(&mut self) -> io::Result<&[InputEvent]> {
+        self.event_buffer.clear();
         if !self.mode.is_active() {
-            return Ok(Vec::new());
+            return Ok(&self.event_buffer);
         }
 
-        let mut events = Vec::new();
         let mut polled = 0;
         while polled < MAX_EVENTS_PER_TICK && crossterm::event::poll(Duration::ZERO)? {
             polled += 1;
-            events.extend(key_convert::convert_event(crossterm::event::read()?));
+            key_convert::convert_event(crossterm::event::read()?, &mut self.event_buffer);
         }
-        Ok(events)
+        Ok(&self.event_buffer)
     }
 
     /// Explicitly restores terminal input state.

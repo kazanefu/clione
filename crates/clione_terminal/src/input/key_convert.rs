@@ -42,7 +42,7 @@ pub(crate) fn convert_key_event(event: CrosstermKeyEvent) -> Option<InputEvent> 
     }))
 }
 
-pub(crate) fn convert_event(event: Event) -> Vec<InputEvent> {
+pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
     match event {
         Event::Key(key_event) => {
             let is_text = matches!(key_event.code, CrosstermKeyCode::Char(_))
@@ -58,20 +58,21 @@ pub(crate) fn convert_event(event: Event) -> Vec<InputEvent> {
             } else {
                 None
             };
-            let mut events = convert_key_event(key_event).into_iter().collect::<Vec<_>>();
+            buffer.extend(convert_key_event(key_event).into_iter());
             if is_text && let Some(character) = text {
-                events.push(InputEvent::Text(character.to_string()));
+                buffer.push(InputEvent::Text(character.to_string()));
             }
             if is_interrupt {
-                events.push(InputEvent::Quit);
+                buffer.push(InputEvent::Quit);
             }
-            events
         }
-        Event::Paste(text) => vec![InputEvent::Text(text)],
+        Event::Paste(text) => {
+            buffer.push(InputEvent::Text(text));
+        }
         Event::Resize(width, height) => {
-            vec![InputEvent::Resize(clione_core::Size::new(width, height))]
+            buffer.push(InputEvent::Resize(clione_core::Size::new(width, height)));
         }
-        _ => Vec::new(),
+        _ => {}
     }
 }
 
@@ -164,9 +165,10 @@ mod tests {
             CrosstermKeyCode::Char('x'),
             KeyModifiers::CONTROL | KeyModifiers::SHIFT,
         ));
-        let converted = convert_event(event);
+        let mut buffer = Vec::new();
+        convert_event(event, &mut buffer);
         assert!(matches!(
-            converted.as_slice(),
+            &buffer.as_slice(),
             [InputEvent::Keyboard(KeyboardEvent {
                 key: Key::Char('x'),
                 modifiers,
@@ -179,11 +181,16 @@ mod tests {
 
     #[test]
     fn emits_text_and_quit_for_plain_char_and_control_c() {
-        assert_eq!(
-            convert_event(Event::Key(CrosstermKeyEvent::new(
+        let mut buffer = Vec::new();
+        convert_event(
+            Event::Key(CrosstermKeyEvent::new(
                 CrosstermKeyCode::Char('x'),
-                KeyModifiers::empty()
-            ))),
+                KeyModifiers::empty(),
+            )),
+            &mut buffer,
+        );
+        assert_eq!(
+            buffer,
             vec![
                 InputEvent::Keyboard(KeyboardEvent {
                     key: Key::Char('x'),
@@ -195,22 +202,22 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            convert_event(Event::Key(CrosstermKeyEvent::new(
+        convert_event(
+            Event::Key(CrosstermKeyEvent::new(
                 CrosstermKeyCode::Char('c'),
-                KeyModifiers::CONTROL
-            )))
-            .last(),
-            Some(&InputEvent::Quit)
+                KeyModifiers::CONTROL,
+            )),
+            &mut buffer,
         );
-        assert_eq!(
-            convert_event(Event::Key(CrosstermKeyEvent::new(
+        assert_eq!(buffer.last(), Some(&InputEvent::Quit));
+        convert_event(
+            Event::Key(CrosstermKeyEvent::new(
                 CrosstermKeyCode::Char('C'),
-                KeyModifiers::CONTROL
-            )))
-            .last(),
-            Some(&InputEvent::Quit)
+                KeyModifiers::CONTROL,
+            )),
+            &mut buffer,
         );
+        assert_eq!(buffer.last(), Some(&InputEvent::Quit));
     }
 
     #[test]
@@ -231,8 +238,11 @@ mod tests {
             })) if modifiers.contains(KeyboardModifiers::CAPS_LOCK)
                 && modifiers.contains(KeyboardModifiers::KEYPAD)
         ));
+        let mut buffer = Vec::new();
+        convert_event(Event::Resize(120, 40), &mut buffer);
+
         assert_eq!(
-            convert_event(Event::Resize(120, 40)),
+            buffer,
             vec![InputEvent::Resize(clione_core::Size::new(120, 40))]
         );
     }
