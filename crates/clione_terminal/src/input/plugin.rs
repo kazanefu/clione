@@ -112,8 +112,11 @@ fn set_terminal_capabilities(ctx: &mut SystemContext) {
         .resource_mut::<InputSettings>()
         .expect("Resource not found: InputSettings");
     let terminal_input = ctx
-        .resource::<TerminalInput>()
+        .resource_mut::<TerminalInput>()
         .expect("Resource not found: TerminalInput");
+    terminal_input
+        .set_mode(input_settings.mode)
+        .expect("failed to set terminal input mode");
     input_settings.capabilities.key_code = if terminal_input.mode.keyboard_enhancement_active {
         KeyCodeSupport::Supported
     } else {
