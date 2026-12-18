@@ -2,6 +2,7 @@ use clione_core::{GlobalTransform, OutputFrame, SystemContext, Vec2i};
 
 use crate::*;
 
+/// Clears the output frame by filling it with empty cells.
 pub fn clear_output_frame(ctx: &mut SystemContext) {
     let output_frame = ctx
         .resource_mut::<OutputFrame>()
@@ -9,6 +10,7 @@ pub fn clear_output_frame(ctx: &mut SystemContext) {
     output_frame.clear();
 }
 
+/// Renders a sprite to the output frame.
 pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
     let sprite_query = ctx.query::<(&GlobalTransform, &T)>();
     let camera_query = ctx.query::<(&GlobalTransform, &Camera)>();

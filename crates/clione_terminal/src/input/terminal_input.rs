@@ -14,7 +14,7 @@ const MAX_EVENTS_PER_TICK: usize = 256;
 /// for a later implementation.
 #[derive(Default)]
 pub struct TerminalInput {
-    mode: RawModeGuard,
+    pub(super) mode: RawModeGuard,
     current_mode: InputMode,
     last_error: Option<io::Error>,
     ctrl_c_handler_error: Option<String>,

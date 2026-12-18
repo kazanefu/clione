@@ -1,5 +1,5 @@
 use clione_core::{App, InputEvent, Plugin, ScheduleStage, SystemContext, SystemSet};
-use clione_input::{InputMode, InputSettings};
+use clione_input::{InputMode, InputSettings, KeyCodeSupport};
 use std::sync::{
     OnceLock,
     atomic::{AtomicBool, Ordering},
@@ -13,7 +13,11 @@ static CTRL_C_HANDLER: OnceLock<Result<(), String>> = OnceLock::new();
 /// The set containing terminal input polling.
 pub struct TerminalInputSet;
 
+/// The set containing setup of terminal input capabilities.
+pub struct TerminalInputSetupSet;
+
 impl SystemSet for TerminalInputSet {}
+impl SystemSet for TerminalInputSetupSet {}
 
 /// A plugin that reads terminal input and publishes [`InputEvent`] messages.
 ///
@@ -32,6 +36,12 @@ impl Plugin for TerminalInputPlugin {
         let mut input = TerminalInput::default();
         input.set_ctrl_c_handler_result(ctrl_c_handler_result);
         app.insert_resource(input);
+        app.add_systems_in_set(
+            ScheduleStage::Startup,
+            TerminalInputSetupSet,
+            set_terminal_capabilities,
+        )
+        .expect("terminal input setup system must be registered once");
         app.add_message::<InputEvent>();
         app.add_systems_in_set(
             ScheduleStage::PreInput,
@@ -95,6 +105,34 @@ fn install_ctrl_c_handler() -> Result<(), String> {
                 .map_err(|error| error.to_string())
         })
         .clone()
+}
+
+fn set_terminal_capabilities(ctx: &mut SystemContext) {
+    let input_settings = ctx
+        .resource_mut::<InputSettings>()
+        .expect("Resource not found: InputSettings");
+    let terminal_input = ctx
+        .resource::<TerminalInput>()
+        .expect("Resource not found: TerminalInput");
+    input_settings.capabilities.key_code = if terminal_input.mode.keyboard_enhancement_active {
+        KeyCodeSupport::Supported
+    } else {
+        KeyCodeSupport::Unsupported
+    };
+    input_settings.capabilities.key_release = key_release_support();
+    if input_settings.capabilities.key_release == KeyCodeSupport::Unknown
+        && input_settings.capabilities.key_code == KeyCodeSupport::Supported
+    {
+        input_settings.capabilities.key_release = KeyCodeSupport::Supported;
+    }
+}
+
+fn key_release_support() -> KeyCodeSupport {
+    if cfg!(windows) {
+        KeyCodeSupport::Supported
+    } else {
+        KeyCodeSupport::Unknown
+    }
 }
 
 #[cfg(test)]

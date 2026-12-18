@@ -25,6 +25,8 @@ pub enum KeyCodeSupport {
 pub struct TerminalCapabilities {
     /// Whether terminal events provide standardized key codes for non-character keys.
     pub key_code: KeyCodeSupport,
+    /// Whether terminal events provide release events for keys.
+    pub key_release: KeyCodeSupport,
 }
 
 /// `Resource` settings for input handling in the terminal.

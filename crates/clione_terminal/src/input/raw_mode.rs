@@ -10,7 +10,7 @@ use crossterm::event::{
 pub(super) struct RawModeGuard {
     raw_mode_active: bool,
     raw_mode_was_enabled: bool,
-    keyboard_enhancement_active: bool,
+    pub(super) keyboard_enhancement_active: bool,
     keyboard_enhancement_supported: Option<bool>,
     bracketed_paste_active: bool,
     bracketed_paste_supported: Option<bool>,

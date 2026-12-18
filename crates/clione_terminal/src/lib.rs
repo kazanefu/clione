@@ -6,5 +6,5 @@ mod input;
 mod plugin;
 mod render;
 
-pub use input::{TerminalInput, TerminalInputPlugin, TerminalInputSet};
+pub use input::{TerminalInput, TerminalInputPlugin, TerminalInputSet, TerminalInputSetupSet};
 pub use render::{TerminalRenderPlugin, TerminalRenderSet, TerminalRenderer};
