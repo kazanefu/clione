@@ -1,0 +1,15 @@
+[package]
+name = "clione_audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+description = "Audio handling module for the Clione game engine"
+readme = "README.md"
+keywords = ["game-engine", "gamedev", "audio"]
+categories = ["game-development"]
+
+[dependencies]
+clione_core.workspace = true

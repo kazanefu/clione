@@ -484,6 +484,11 @@ impl World {
         self.commands = commands;
     }
 
+    /// Initialize state resource with a given value.
+    pub fn init_state<S: Clone + PartialEq + Send + Sync + 'static>(&mut self, state: S) {
+        self.insert_resource(crate::state::State::new(state));
+    }
+
     /// Registers an event queue if it is not already present.
     pub fn add_events<T: 'static + Send + Sync>(&mut self) {
         if self.resource::<Events<T>>().is_none() {

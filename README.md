@@ -38,7 +38,7 @@ struct MyPlugin;
 
 impl Plugin for MyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_system(my_system);
+        app.add_system(ScheduleStage::Update, my_system);
     }
 }
 

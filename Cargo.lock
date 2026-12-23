@@ -47,30 +47,37 @@ dependencies = [
 
 [[package]]
 name = "clione"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "clione_collision",
- "clione_core 0.1.19",
- "clione_image 0.1.19",
- "clione_input 0.1.19",
- "clione_render 0.1.19",
- "clione_terminal 0.1.19",
+ "clione_core 0.1.20",
+ "clione_image 0.1.20",
+ "clione_input 0.1.20",
+ "clione_render 0.1.20",
+ "clione_terminal 0.1.20",
 ]
 
 [[package]]
 name = "clione_aa_editor"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione 0.1.19",
- "clione_image 0.1.19",
+ "clione 0.1.20",
+ "clione_image 0.1.20",
+]
+
+[[package]]
+name = "clione_audio"
+version = "0.1.20"
+dependencies = [
+ "clione_core 0.1.20",
 ]
 
 [[package]]
 name = "clione_collision"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione_core 0.1.19",
- "clione_render 0.1.19",
+ "clione_core 0.1.20",
+ "clione_render 0.1.20",
  "rayon",
 ]
 
@@ -82,7 +89,7 @@ checksum = "55752dba1fecceb331153171291d5645392114cf76ee47779064d4d8283ee9af"
 
 [[package]]
 name = "clione_core"
-version = "0.1.19"
+version = "0.1.20"
 
 [[package]]
 name = "clione_image"
@@ -98,10 +105,10 @@ dependencies = [
 
 [[package]]
 name = "clione_image"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione_core 0.1.19",
- "clione_render 0.1.19",
+ "clione_core 0.1.20",
+ "clione_render 0.1.20",
  "ron",
  "serde",
 ]
@@ -117,9 +124,9 @@ dependencies = [
 
 [[package]]
 name = "clione_input"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione_core 0.1.19",
+ "clione_core 0.1.20",
 ]
 
 [[package]]
@@ -133,9 +140,9 @@ dependencies = [
 
 [[package]]
 name = "clione_render"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione_core 0.1.19",
+ "clione_core 0.1.20",
 ]
 
 [[package]]
@@ -152,10 +159,10 @@ dependencies = [
 
 [[package]]
 name = "clione_terminal"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione_core 0.1.19",
- "clione_input 0.1.19",
+ "clione_core 0.1.20",
+ "clione_input 0.1.20",
  "crossterm",
  "ctrlc",
 ]
@@ -429,15 +436,15 @@ dependencies = [
 
 [[package]]
 name = "sandbox"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
- "clione 0.1.19",
+ "clione 0.1.20",
  "clione_collision",
 ]
 
 [[package]]
 name = "sandbox_from_published"
-version = "0.1.19"
+version = "0.1.20"
 dependencies = [
  "clione 0.1.14",
 ]

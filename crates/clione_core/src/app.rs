@@ -269,12 +269,21 @@ impl App {
             hook(&mut self.world);
         }
     }
+
+    /// Initializes the application state resource with a given value.
+    pub fn init_state<S: Clone + PartialEq + Send + Sync + 'static>(
+        &mut self,
+        state: S,
+    ) -> &mut Self {
+        self.world.init_state(state);
+        self
+    }
 }
 
 /// Convenience constructor for registering a typed state resource.
 pub fn init_state<S>(app: &mut App, state: S) -> &mut App
 where
-    S: PartialEq + Send + Sync + 'static,
+    S: Clone + PartialEq + Send + Sync + 'static,
 {
     app.insert_resource(State::new(state))
 }

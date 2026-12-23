@@ -1,12 +1,12 @@
 /// A world resource representing the current application state.
 #[derive(Debug)]
-pub struct State<S> {
+pub struct State<S: Clone + PartialEq> {
     current: S,
     changed_from: Option<S>,
     pending: bool,
 }
 
-impl<S> State<S> {
+impl<S: Clone + PartialEq> State<S> {
     /// Creates a state resource with an initial value.
     pub fn new(initial: S) -> Self {
         Self {
