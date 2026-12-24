@@ -2,8 +2,27 @@ use std::collections::HashSet;
 
 use clione::{clione_render::Camera, prelude::*};
 
-const OUTPUT_FRAME_SIZE: Size = Size::new(800, 600);
+const OUTPUT_FRAME_SIZE: Size = Size::new(2560, 1440);
 const UI_LAYER: Layer = Layer(1);
+
+/// A default plugin that adds core, rendering, collision, input, and terminal I/O plugins.
+pub struct DefaultPlugin {
+    /// The output frame size for the default plugin.
+    pub output_frame_size: Size,
+}
+
+impl Plugin for DefaultPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(clione::clione_core::CorePlugins)
+            .add_plugins(clione::clione_render::DefaultRenderPlugin {
+                output_frame_size: self.output_frame_size,
+            })
+            .add_plugins(clione::clione_collision::CollisionPlugin)
+            .add_plugins(clione::clione_input::InputPlugin)
+            .add_plugins(clione::clione_terminal::TerminalInputPlugin);
+        app.add_plugins(clione::clione_terminal::TerminalRenderPlugin);
+    }
+}
 
 fn main() {
     let mut app = App::new();

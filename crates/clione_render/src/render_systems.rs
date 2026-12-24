@@ -35,8 +35,20 @@ pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
             let Some(cells) = sprite.cells() else {
                 continue;
             };
-            for y in 0..sprite_size.height as usize {
-                for x in 0..sprite_size.width as usize {
+            let start_x = (-relative_sprite_pos.x).max(0) as usize;
+            let start_y = (-relative_sprite_pos.y).max(0) as usize;
+
+            let end_x =
+                (camera_right_bottom_in_frame.x - camera.target_rect.min.x - relative_sprite_pos.x)
+                    .min(sprite_size.width as i32)
+                    .max(0) as usize;
+
+            let end_y =
+                (camera_right_bottom_in_frame.y - camera.target_rect.min.y - relative_sprite_pos.y)
+                    .min(sprite_size.height as i32)
+                    .max(0) as usize;
+            for y in start_y..end_y {
+                for x in start_x..end_x {
                     let cell_index = y * sprite_size.width as usize + x;
                     let Some(cell) = cells.get(cell_index) else {
                         continue;
