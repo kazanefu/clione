@@ -1,0 +1,4 @@
+   Compiling rendering_fps_test v0.1.20 (C:\Users\hayate\projects\clione\examples\rendering_fps_test)
+    Finished `release` profile [optimized] target(s) in 1.03s
+     Running `target\release\rendering_fps_test.exe`
+clione_terminal: input status: mode=Raw, raw_mode=used and restored, kitty_keyboard=unsupported, bracketed_paste=enabled and restored, ctrl_c_handler=installed, last_error=none

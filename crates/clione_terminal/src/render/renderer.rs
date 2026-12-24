@@ -93,8 +93,8 @@ impl<W: Write> TerminalRenderer<W> {
     }
 
     fn write_cell(state: &mut TerminalState, cell: Cell) {
-        Self::set_foreground_color(state, cell.foreground);
-        Self::set_background_color(state, cell.background);
+        Self::set_foreground_color(state, cell.foreground.convert_transparent_to_default());
+        Self::set_background_color(state, cell.background.convert_transparent_to_default());
         let glyph = cell.glyph.filter(|c| !c.is_control()).unwrap_or(' ');
         state.output_buffer.push(glyph);
 

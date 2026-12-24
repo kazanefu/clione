@@ -60,6 +60,33 @@ pub enum Color {
     Transparent,
 }
 
+impl Color {
+    /// Creates an RGB color.
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self::Rgb { r, g, b }
+    }
+    /// Converts a transparent color to the default color, leaving other colors unchanged.
+    pub const fn convert_transparent_to_default(self) -> Self {
+        match self {
+            Self::Transparent => Self::Default,
+            _ => self,
+        }
+    }
+    /// Converts an indexed color to RGB, leaving other colors unchanged.
+    pub const fn convert_to_rgb(self) -> Self {
+        match self {
+            Self::Indexed(index) => {
+                let r = (index >> 5) * 255 / 7;
+                let g = ((index >> 2) & 0b111) * 255 / 7;
+                let b = (index & 0b11) * 255 / 3;
+                Self::Rgb { r, g, b }
+            }
+            Self::Rgb { .. } => self,
+            _ => Self::Default,
+        }
+    }
+}
+
 /// A single terminal cell with optional glyph and colors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cell {
@@ -146,6 +173,14 @@ impl Frame {
         }
     }
 
+    /// Create a frame with all cells transparent.
+    pub fn new_transparent(size: Size) -> Self {
+        Self {
+            size,
+            cells: vec![Cell::transparent(); usize::from(size.width) * usize::from(size.height)],
+        }
+    }
+
     /// Returns the frame size.
     pub const fn size(&self) -> Size {
         self.size
@@ -154,6 +189,11 @@ impl Frame {
     /// Clears every cell.
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
+    }
+
+    /// Clears every cell to transparent.
+    pub fn clear_transparent(&mut self) {
+        self.cells.fill(Cell::transparent());
     }
 
     /// Sets a cell, returning whether the position was inside the frame.
@@ -207,28 +247,94 @@ impl Frame {
 pub struct OutputFrame {
     /// The frame to be rendered.
     pub frame: Frame,
-    /// The order of rendered layers. Each tuple contains camera_order and object_priority.
-    pub rendered_order: Vec<(i32, i32)>,
+
+    /// The order of rendered glyphs. Each tuple contains camera_order and object_priority.
+    pub glyph_order: Vec<(i32, i32)>,
+
+    /// The order of rendered backgrounds. Each tuple contains camera_order and object_priority.
+    pub background_order: Vec<(i32, i32)>,
+
+    /// The order of rendered foregrounds. Each tuple contains camera_order and object_priority.
+    pub foreground_order: Vec<(i32, i32)>,
 }
 
 impl OutputFrame {
     /// Creates a new output frame with the given size.
     pub fn new(size: Size) -> Self {
         Self {
-            frame: Frame::new(size),
-            rendered_order: vec![(i32::MIN, i32::MIN); size.width as usize * size.height as usize],
+            frame: Frame::new_transparent(size),
+            glyph_order: vec![(i32::MIN, i32::MIN); size.width as usize * size.height as usize],
+            background_order: vec![
+                (i32::MIN, i32::MIN);
+                size.width as usize * size.height as usize
+            ],
+            foreground_order: vec![
+                (i32::MIN, i32::MIN);
+                size.width as usize * size.height as usize
+            ],
         }
     }
 
     /// Refreshes the rendered order, clearing it for the next frame.
     pub fn refresh_rendered_order(&mut self) {
-        self.rendered_order.fill((i32::MIN, i32::MIN));
+        self.glyph_order.fill((i32::MIN, i32::MIN));
+        self.background_order.fill((i32::MIN, i32::MIN));
+        self.foreground_order.fill((i32::MIN, i32::MIN));
     }
 
     /// Clears the frame and refreshes the rendered order.
     pub fn clear(&mut self) {
-        self.frame.clear();
+        self.frame.clear_transparent();
         self.refresh_rendered_order();
+    }
+
+    fn set_glyph(
+        &mut self,
+        index: usize,
+        glyph: Option<char>,
+        camera_order: i32,
+        object_priority: i32,
+    ) {
+        let (existing_camera_order, existing_sprite_priority) = self.glyph_order[index];
+        if camera_order > existing_camera_order
+            || (camera_order == existing_camera_order
+                && object_priority >= existing_sprite_priority)
+        {
+            self.frame.cells[index].glyph = glyph;
+            self.glyph_order[index] = (camera_order, object_priority);
+        }
+    }
+    fn set_background(
+        &mut self,
+        index: usize,
+        background: Color,
+        camera_order: i32,
+        object_priority: i32,
+    ) {
+        let (existing_camera_order, existing_sprite_priority) = self.background_order[index];
+        if camera_order > existing_camera_order
+            || (camera_order == existing_camera_order
+                && object_priority >= existing_sprite_priority)
+        {
+            self.frame.cells[index].background = background;
+            self.background_order[index] = (camera_order, object_priority);
+        }
+    }
+    fn set_foreground(
+        &mut self,
+        index: usize,
+        foreground: Color,
+        camera_order: i32,
+        object_priority: i32,
+    ) {
+        let (existing_camera_order, existing_sprite_priority) = self.foreground_order[index];
+        if camera_order > existing_camera_order
+            || (camera_order == existing_camera_order
+                && object_priority >= existing_sprite_priority)
+        {
+            self.frame.cells[index].foreground = foreground;
+            self.foreground_order[index] = (camera_order, object_priority);
+        }
     }
 
     /// Attempts to set a cell at a position using camera order and object
@@ -243,24 +349,14 @@ impl OutputFrame {
         let Some(index) = self.frame.index(point) else {
             return false;
         };
-        let (existing_camera_order, existing_sprite_priority) = self.rendered_order[index];
-        if camera_order > existing_camera_order
-            || (camera_order == existing_camera_order
-                && object_priority >= existing_sprite_priority)
-        {
-            let existing_cell = self.frame.cells[index];
-            let mut next_cell = cell;
-            if next_cell.glyph.is_none() {
-                next_cell.glyph = existing_cell.glyph;
-            }
-            if cell.background == Color::Transparent {
-                next_cell.background = existing_cell.background;
-            }
-            if cell.foreground == Color::Transparent {
-                next_cell.foreground = existing_cell.foreground;
-            }
-            self.frame.cells[index] = next_cell;
-            self.rendered_order[index] = (camera_order, object_priority);
+        if cell.glyph.is_some() {
+            self.set_glyph(index, cell.glyph, camera_order, object_priority);
+        }
+        if cell.background != Color::Transparent {
+            self.set_background(index, cell.background, camera_order, object_priority);
+        }
+        if cell.foreground != Color::Transparent {
+            self.set_foreground(index, cell.foreground, camera_order, object_priority);
         }
         true
     }

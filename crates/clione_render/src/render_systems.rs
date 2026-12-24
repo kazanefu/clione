@@ -35,9 +35,9 @@ pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
             let Some(cells) = sprite.cells() else {
                 continue;
             };
-            for y in 0..sprite_size.height {
-                for x in 0..sprite_size.width {
-                    let cell_index = (y * sprite_size.width + x) as usize;
+            for y in 0..sprite_size.height as usize {
+                for x in 0..sprite_size.width as usize {
+                    let cell_index = y * sprite_size.width as usize + x;
                     let Some(cell) = cells.get(cell_index) else {
                         continue;
                     };
