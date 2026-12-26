@@ -62,7 +62,7 @@ pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
             } else {
                 None
             };
-            buffer.extend(convert_key_event(key_event).into_iter());
+            buffer.extend(convert_key_event(key_event));
             if is_text && let Some(character) = text {
                 buffer.push(InputEvent::Text(character.to_string()));
             }

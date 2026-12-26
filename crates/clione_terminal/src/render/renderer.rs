@@ -95,8 +95,8 @@ impl<W: Write> TerminalRenderer<W> {
             }
         }
 
-        if !self.state.output_buffer.is_empty() {
-            if let Err(error) = self
+        if !self.state.output_buffer.is_empty()
+            && let Err(error) = self
                 .writer
                 .write_all(self.state.output_buffer.as_bytes())
                 .and_then(|_| self.writer.flush())
@@ -104,7 +104,6 @@ impl<W: Write> TerminalRenderer<W> {
                 self.invalidate();
                 return Err(error);
             }
-        }
 
         if let Some(previous) = &mut self.previous_frame {
             previous.project_from_frame(frame);

@@ -751,10 +751,10 @@ impl Schedule {
     }
 
     /// Recomputes the cached order of one stage if it is outdated.
-    fn update_execution_order<'a>(
-        &'a mut self,
+    fn update_execution_order(
+        &mut self,
         stage: ScheduleStage,
-    ) -> Result<&'a Vec<SystemId>, ScheduleError> {
+    ) -> Result<&Vec<SystemId>, ScheduleError> {
         let stage_index = stage as usize;
         if self.dirty_stages[stage_index] {
             let ids: Vec<_> = self
@@ -772,7 +772,7 @@ impl Schedule {
                         .dependencies
                         .iter()
                         .all(|dependency| !remaining.contains(dependency));
-                    let set_dependencies_satisfied = node.set.map_or(true, |node_set| {
+                    let set_dependencies_satisfied = node.set.is_none_or(|node_set| {
                         self.set_dependencies
                             .iter()
                             .filter(|(_, after)| *after == node_set)

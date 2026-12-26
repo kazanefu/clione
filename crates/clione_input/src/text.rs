@@ -34,7 +34,7 @@ impl TextInput {
                 self.received.clear();
             }
             self.just_received = true;
-            self.push(&text);
+            self.push(text);
         }
     }
 

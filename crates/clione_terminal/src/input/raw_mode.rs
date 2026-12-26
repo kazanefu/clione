@@ -118,7 +118,7 @@ fn enable_optional_mode(
             Ok(true)
         }
         Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(false),
-        Err(error) => return Err(error),
+        Err(error) => Err(error),
     }
 }
 
