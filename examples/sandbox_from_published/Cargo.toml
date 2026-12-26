@@ -2,6 +2,7 @@
 name = "sandbox_from_published"
 edition = "2024"
 version.workspace = true
+publish = false
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

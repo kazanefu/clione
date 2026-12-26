@@ -2,6 +2,7 @@
 name = "sandbox_audio"
 edition = "2024"
 version.workspace = true
+publish = false
 license.workspace = true
 repository.workspace = true
 

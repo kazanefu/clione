@@ -140,7 +140,7 @@ distribute them:
 
 ```toml
 [dependencies]
-clione = { version = "0.1", features = ["parallel"] }
+clione = { version = "0.2", features = ["parallel"] }
 ```
 
 ## Related crates
