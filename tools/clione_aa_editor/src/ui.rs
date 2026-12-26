@@ -1,3 +1,5 @@
+//! The editor as a Clione plugin.
+
 mod commands;
 mod input;
 mod render;

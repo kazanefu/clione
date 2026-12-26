@@ -4,14 +4,19 @@ use crate::{
     schedule::{IntoSystem, WithContext},
 };
 
-/// A plugin that propagates local transforms to `GlobalTransform` components.
+/// Derives [`GlobalTransform`] from [`Transform`] for whole hierarchies.
+///
+/// Runs during `PreUpdate` for every entity that has a [`Transform`] and no
+/// [`Parent`], and for all of its [`Children`]. Children without a [`Transform`] are
+/// placed exactly at their parent.
 pub struct TransformPlugin;
 
-/// The system set containing transform propagation.
+/// The set containing transform propagation, in `PreUpdate`.
 pub struct TransformPropagationSet;
 
 impl SystemSet for TransformPropagationSet {}
 
+/// Buffers reused between runs to avoid allocations.
 #[derive(Default)]
 struct TransformHierarchy {
     stack: Vec<(Entity, GlobalTransform)>,

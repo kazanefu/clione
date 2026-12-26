@@ -1,8 +1,21 @@
+//! Loading and saving of Clione [`ImageSource`](clione_render::ImageSource) values.
+//!
+//! Two lossless formats are supported:
+//!
+//! | Format | Usual extension | Functions |
+//! |---|---|---|
+//! | RON, readable text | `.climage` | [`load_ron`], [`save_ron`], [`from_ron`], [`to_ron`] |
+//! | Compact binary | `.bclimg` | [`load_binary`], [`save_binary`], [`from_binary`], [`to_binary`] |
+//!
+//! The functions do not check file extensions.
+
 #![warn(missing_docs)]
 
-//! RON and binary serialization and file I/O for Clione image sources.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}
 
-/// RON and binary serialization and deserialization helpers for image sources.
+/// The functions and error types of this crate, which are also exported at the root.
 pub mod serialize;
 
 pub use serialize::{

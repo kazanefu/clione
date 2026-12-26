@@ -13,7 +13,9 @@ pub enum CollisionErrorKind {
     InvalidRectangle,
 }
 
-/// A diagnostic message emitted for an invalid collider.
+/// A message sent in every update in which a collider is invalid.
+///
+/// Invalid colliders do not take part in collision detection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CollisionError {
     /// The entity whose collider could not be processed.

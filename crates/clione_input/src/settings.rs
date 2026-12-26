@@ -1,45 +1,49 @@
-/// An input mode for the terminal.
+/// How the terminal delivers input.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum InputMode {
-    /// Receives input immediately without waiting for a newline.
+    /// Delivers every key immediately, without echo.
     #[default]
     Raw,
-    /// Uses canonical terminal input. Line collection is not currently implemented.
+    /// Restores the ordinary line-based terminal mode.
+    ///
+    /// Reading lines is not implemented yet, so no input events are produced.
     Line,
 }
 
-/// A key code mode for the terminal.
+/// Whether the terminal supports an input feature.
 #[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeyCodeSupport {
-    /// Terminal events provide standardized key codes for non-character keys.
+    /// The feature is available.
     Supported,
-    /// Terminal events do not provide standardized key codes.
+    /// The feature is not available.
     Unsupported,
-    /// The availability of key codes is unknown.
+    /// The availability has not been or cannot be determined.
     #[default]
     Unknown,
 }
 
-/// A terminal capability for input handling.
+/// The input features of the terminal.
+///
+/// `clione_terminal` fills this in during `Startup`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub struct TerminalCapabilities {
-    /// Whether terminal events provide standardized key codes for non-character keys.
+    /// Whether extended keyboard reporting with key codes is active.
     pub key_code: KeyCodeSupport,
-    /// Whether terminal events provide release events for keys.
+    /// Whether key releases are reported.
     pub key_release: KeyCodeSupport,
 }
 
-/// `Resource` settings for input handling in the terminal.
+/// A resource with the input settings of the application.
 #[derive(Debug, Default, Eq, PartialEq, Clone, Copy)]
 pub struct InputSettings {
-    /// The input mode for the terminal.
+    /// The requested input mode, applied in the next `PreInput` stage.
     pub mode: InputMode,
-    /// The terminal capabilities for input handling.
+    /// The detected terminal features.
     pub capabilities: TerminalCapabilities,
 }
 
 impl InputSettings {
-    /// Changes the terminal input mode.
+    /// Requests another input mode.
     pub fn set_mode(&mut self, mode: InputMode) {
         self.mode = mode;
     }

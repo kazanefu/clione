@@ -13,7 +13,26 @@ use clione_render::Image;
 pub use rectangle::Rectangle;
 pub use shape::ColliderShape;
 
-/// A 2D collider component.
+/// A component that makes an entity take part in collision detection.
+///
+/// The entity also needs a [`Transform`](clione_core::Transform); without one, the
+/// collider is placed at the world origin. The scale of the entity is ignored.
+///
+/// ```
+/// use clione_collision::{Aabb, Collider, ColliderShape};
+/// use clione_core::{Transform, Vec2, World};
+///
+/// let mut world = World::new();
+/// let wall = world.spawn();
+/// world.insert(
+///     wall,
+///     Collider::new(ColliderShape::Aabb(Aabb::new(
+///         Vec2::ZERO,
+///         Vec2::new(10.0, 1.0),
+///     ))),
+/// );
+/// world.insert(wall, Transform::from_translation(Vec2::new(5.0, 20.0)));
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Collider {
     /// The shape of the collider.
@@ -23,7 +42,7 @@ pub struct Collider {
     /// The offset of a [`Rectangle`] rotates with the entity. Offsets of other
     /// shapes are not rotated.
     pub offset: Vec2,
-    /// The collision-layer membership and filtering rules.
+    /// The layers this collider belongs to and collides with.
     pub filter: CollisionFilter,
 }
 

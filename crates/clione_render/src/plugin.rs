@@ -2,19 +2,23 @@ use clione_core::{Assets, Plugin, ScheduleStage, SystemSet};
 
 use crate::{CellsSprite, ImageSource, Sprite, TextSprite};
 
-/// Clears the output frame before sprite systems render into it.
+/// Clears the output frame, in `RenderPrepare`.
 pub struct RenderFrameClearSet;
 
 impl SystemSet for RenderFrameClearSet {}
 
-/// Renders sprite components into the output frame.
+/// Draws sprites into the output frame, in `RenderPrepare`.
+///
+/// Add systems for custom [`RenderableSprite`](crate::RenderableSprite) types to
+/// this set.
 pub struct RenderSpritesSet;
 
 impl SystemSet for RenderSpritesSet {}
 
-/// A default render plugin that adds the necessary resources for rendering.
+/// Installs the output frame, an `Assets<&'static str, ImageSource>` collection, and
+/// the systems that draw the built-in sprite types.
 pub struct DefaultRenderPlugin {
-    /// The output frame size for the render plugin.
+    /// The size of the output frame in cells. It does not follow the terminal size.
     pub output_frame_size: clione_core::Size,
 }
 

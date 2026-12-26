@@ -2,7 +2,22 @@ use clione_core::{Cell, Color, Frame, Vec2i};
 use std::fmt::Write as FmtWrite;
 use std::io::Write;
 
-/// A renderer that renders frames to the terminal.
+/// Writes frames to a terminal, updating only the cells that changed.
+///
+/// Terminal modes changed through this type are restored when it is dropped.
+///
+/// ```
+/// use clione_core::{Cell, Frame, Size, Vec2i};
+/// use clione_terminal::TerminalRenderer;
+///
+/// let mut output = Vec::new();
+/// let mut renderer = TerminalRenderer::new(&mut output);
+/// let mut frame = Frame::new(Size::new(10, 2));
+/// frame.set(Vec2i::new(3, 1), Cell::new('@'));
+/// renderer.render(&frame).unwrap();
+/// drop(renderer);
+/// assert!(!output.is_empty());
+/// ```
 pub struct TerminalRenderer<W: Write> {
     pub(crate) writer: W,
     pub(crate) previous_frame: Option<Frame>,
@@ -10,6 +25,7 @@ pub struct TerminalRenderer<W: Write> {
     modes: TerminalModes,
 }
 
+/// The colors and cursor position the terminal currently has, if known.
 #[derive(Default)]
 struct TerminalState {
     foreground: Option<Color>,
@@ -18,6 +34,7 @@ struct TerminalState {
     output_buffer: String,
 }
 
+/// The terminal modes that have to be restored.
 #[derive(Default)]
 struct TerminalModes {
     alternate_screen: bool,
@@ -32,7 +49,7 @@ impl<W: Write> Drop for TerminalRenderer<W> {
 }
 
 impl<W: Write> TerminalRenderer<W> {
-    /// Creates a new terminal renderer with the given writer.
+    /// Creates a renderer without writing anything yet.
     pub fn new(writer: W) -> Self {
         Self {
             writer,
@@ -47,7 +64,13 @@ impl<W: Write> TerminalRenderer<W> {
         }
     }
 
-    /// Renders the given frame to the terminal.
+    /// Displays a frame, starting at the top-left corner of the terminal.
+    ///
+    /// The whole frame is written the first time, after its size changes, and
+    /// after [`Self::invalidate`]. Otherwise only changed cells are written.
+    /// Cells without a glyph, or with a control character, are shown as spaces.
+    ///
+    /// Every glyph is assumed to be one column wide.
     pub fn render(&mut self, frame: &Frame) -> std::io::Result<()> {
         let size = frame.size();
         let full_redraw = match &self.previous_frame {
@@ -159,16 +182,15 @@ impl<W: Write> TerminalRenderer<W> {
         state.background = Some(color);
     }
 
-    /// Invalidates the previous frame.
+    /// Forgets what the terminal shows, so that the next frame is fully redrawn.
     ///
-    /// Call this when something outside the renderer
-    /// modifies the terminal contents.
+    /// Call this when something else has written to the terminal.
     pub fn invalidate(&mut self) {
         self.previous_frame = None;
         self.state = TerminalState::default();
     }
 
-    /// Enters the alternate screen buffer.
+    /// Switches to the alternate screen, keeping the previous contents intact.
     pub fn enter_alternate_screen(&mut self) -> std::io::Result<()> {
         if self.modes.alternate_screen {
             return Ok(());
@@ -201,7 +223,7 @@ impl<W: Write> TerminalRenderer<W> {
             .and_then(|_| self.writer.flush())
     }
 
-    /// Restores terminal modes managed by this renderer and resets colors.
+    /// Resets colors and restores all modes changed by this renderer.
     pub fn restore_terminal(&mut self) -> std::io::Result<()> {
         let mut buffer = String::new();
 
@@ -227,6 +249,7 @@ impl<W: Write> TerminalRenderer<W> {
 
         Ok(())
     }
+
     fn render_all(&mut self, frame: &Frame) {
         Self::move_cursor(&mut self.state, Vec2i::new(0, 0));
         for (point, cell) in frame.iter() {

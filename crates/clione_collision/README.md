@@ -1,48 +1,78 @@
 # clione_collision
 
-A 2D collision detection crate for Clione. Add `CollisionPlugin` to an
-application to detect overlaps after the update stage and publish
-`CollisionEvent` messages:
+2D collision detection for the Clione game engine.
 
-```rust,no_run
+Part of the [Clione](https://github.com/kazanefu/clione) game engine. `clione::DefaultPlugin`
+includes this plugin.
+
+Add a `Collider` to every entity that can collide, and read `CollisionEvent` messages:
+
+```rust
 use clione_collision::{
-    Circle, Collider, ColliderShape, CollisionPlugin, SpatialHashConfig,
+    Aabb, Circle, Collider, ColliderShape, CollisionEvent, CollisionPlugin, CollisionSet,
 };
-use clione_core::{App, Vec2};
-use clione_render::Image;
+use clione_core::{
+    App, CorePlugins, ScheduleStage, SystemContext, SystemSet, Transform, Vec2,
+};
+
+struct HitSet;
+impl SystemSet for HitSet {}
 
 let mut app = App::new();
-app.add_plugins(CollisionPlugin);
+app.add_plugins(CorePlugins).add_plugins(CollisionPlugin);
 
-let entity = app.world_mut().spawn();
-app.world_mut().insert(
-    entity,
-    Collider::new(ColliderShape::Circle(Circle::new(0.5)))
-        .with_offset(Vec2::new(0.25, 0.0)),
+// Read the events in the same tick, after they were detected.
+app.add_set_dependency(CollisionSet, HitSet).unwrap();
+app.add_systems_in_set(
+    ScheduleStage::PostUpdate,
+    HitSet,
+    |context: &mut SystemContext| {
+        let mut events = context.message_reader::<CollisionEvent>().unwrap();
+        for event in events.read() {
+            if let CollisionEvent::Started(pair, _) = event {
+                println!("{:?} hit {:?}", pair.a, pair.b);
+            }
+        }
+    },
+)
+.unwrap();
+
+let world = app.world_mut();
+let ball = world.spawn();
+world.insert(ball, Collider::new(ColliderShape::Circle(Circle::new(0.5))));
+world.insert(ball, Transform::from_translation(Vec2::new(3.0, 0.0)));
+
+let wall = world.spawn();
+world.insert(
+    wall,
+    Collider::new(ColliderShape::Aabb(Aabb::new(
+        Vec2::ZERO,
+        Vec2::new(10.0, 1.0),
+    ))),
 );
+world.insert(wall, Transform::default());
 
-app.world_mut()
-    .resource_mut::<SpatialHashConfig>()
-    .unwrap()
-    .set_cell_size(2.0)
-    .unwrap();
-
-let image = Image::from_raw_text(" X \nXXX");
-let cells = clione_collision::Cells::from_image(&image);
+app.update();
 ```
 
-`ColliderShape` supports four shapes:
+The order of the two entities in a pair is arbitrary, so check both. Besides `Started`,
+there are `Persisted` and `Ended` events. The `CollisionState` resource lists the current
+collisions.
+
+This crate only detects overlaps at the end of a tick. It does not move entities, and fast
+objects can pass through others between two ticks.
+
+## Shapes
 
 | Shape | Position | Rotates with the entity |
 |---|---|---|
-| `Circle` | centered at the collider origin | not applicable |
-| `Aabb` | local `min` and `max` corners | no |
-| `Rectangle` | centered at the collider origin | yes |
-| `Cells` | local unit-cell coordinates | no |
+| `Circle` | Centered at the collider origin | Not applicable |
+| `Aabb` | Local `min` and `max` corners | No |
+| `Rectangle` | Centered at the collider origin | Yes |
+| `Cells` | Local coordinates of unit cells | No |
 
-`Aabb` is the cheapest box, so prefer it for boxes that never rotate. A
-`Rectangle` takes its full size and an optional rotation that is added to the
-rotation of the entity:
+`Aabb` is the cheapest box, so prefer it for boxes that never rotate. A `Rectangle` takes
+its full size and an optional rotation that is added to the rotation of the entity:
 
 ```rust
 use clione_collision::{Collider, ColliderShape, Rectangle};
@@ -54,29 +84,51 @@ let sword = Collider::new(ColliderShape::Rectangle(
 .with_offset(Vec2::new(3.0, 0.0));
 ```
 
-The offset of a `Rectangle` also rotates with the entity, so the sword above
-swings around the entity position. Offsets of other shapes are not rotated.
+The offset of a `Rectangle` also rotates with the entity, so the sword above swings around
+the entity position. Offsets of other shapes are not rotated.
 
-Collider positions use `GlobalTransform` when available, falling back to
-`Transform` and then the origin. Scale is not applied to collider shapes.
-Overlap requires positive area, so touching boundaries do not count. Collision
-layers use mutual filtering: both colliders must accept the other's membership
-layers.
+`Collider::from_image` creates a `Cells` shape from the non-transparent cells of an image:
 
-The plugin uses a unit-sized spatial hash for broad-phase candidate generation
-by default. Change it through the inserted `SpatialHashConfig` resource; its
-cell size must be positive and finite. `Cells::from_image` and `From<Image>`
-create unit-cell colliders from non-transparent image cells.
+```rust
+use clione_collision::Collider;
+use clione_render::Image;
 
-The broad phase reuses its internal buffers between updates. `CollisionSet` is exposed for
-ordering game systems relative to collision detection. Events report
-`Started`, `Persisted`, and `Ended` transitions, including a representative
-world-space point at the midpoint of the collider AABB centers.
+let collider = Collider::from_image(&Image::from_raw_text(" ^ \n/|\\"));
+```
 
-Invalid circle radii, inverted `Aabb` bounds, invalid rectangle sizes, and non-finite world bounds are
-reported as `CollisionError` messages; zero-area and empty shapes are valid but
-do not collide.
+## Rules
 
-Enable the `parallel` Cargo feature to run narrow-phase candidate checks with
-Rayon; broad-phase construction remains single-threaded. Continuous collision
-detection and physics response are not included.
+- Shapes must share an area to collide. Touching edges do not count, and shapes without an
+  area never collide.
+- The scale of an entity is ignored.
+- `CollisionFilter` restricts collisions with layers. Both colliders must accept a layer of
+  the other.
+- Invalid shapes, such as a negative radius or non-finite coordinates, are skipped and
+  reported as `CollisionError` messages.
+
+`colliders_intersect` tests two shapes directly, without a plugin or entities.
+
+## Performance
+
+A spatial hash finds nearby colliders before the exact shapes are compared. Set its cell
+size close to the size of a typical collider; the default is `1.0`:
+
+```rust
+use clione_collision::{CollisionPlugin, SpatialHashConfig};
+use clione_core::App;
+
+let mut app = App::new();
+app.insert_resource(SpatialHashConfig::new(2.0).unwrap());
+app.add_plugins(CollisionPlugin);
+```
+
+Enable the `parallel` feature to compare the exact shapes on several threads. It only does
+so when there are enough candidates, which `ParallelCollisionConfig` controls.
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0] or the [MIT license], at
+your option.
+
+[Apache License, Version 2.0]: https://github.com/kazanefu/clione/blob/main/LICENSE-APACHE
+[MIT license]: https://github.com/kazanefu/clione/blob/main/LICENSE-MIT

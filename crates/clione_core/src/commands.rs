@@ -2,7 +2,13 @@ use crate::{Entity, World};
 
 type Command = Box<dyn FnOnce(&mut World) + Send>;
 
-/// Deferred structural changes to apply after a system has finished.
+/// A buffer of structural changes that are applied later.
+///
+/// Changing entities while a query is being iterated is not possible, so systems
+/// queue the changes with [`SystemContext::commands`](crate::SystemContext::commands).
+/// The schedule applies them in order right after the system finishes, which makes
+/// them visible to the next system. Commands that target an entity that is no
+/// longer alive are ignored.
 #[derive(Default)]
 pub struct Commands {
     queued: Vec<Command>,
@@ -18,15 +24,17 @@ impl Commands {
         Self::default()
     }
 
-    /// Reserves an entity and queues its activation.
+    /// Reserves an entity in `world` and queues its activation.
     ///
-    /// The returned entity can be used by subsequent deferred commands before
-    /// the command buffer is flushed.
+    /// The activation is queued in the command buffer of `world`, not in `self`.
+    /// The returned entity can be used by later commands in that buffer before it
+    /// is flushed. Systems normally use
+    /// [`SystemContext::spawn`](crate::SystemContext::spawn).
     pub fn spawn(&mut self, world: &mut World) -> Entity {
         world.spawn_deferred()
     }
 
-    /// Queues an entity despawn.
+    /// Queues [`World::despawn`].
     pub fn despawn(&mut self, entity: Entity) {
         self.queued.push(Box::new(move |world| {
             world.despawn(entity);
@@ -39,28 +47,28 @@ impl Commands {
         }));
     }
 
-    /// Queues insertion or replacement of a component.
+    /// Queues [`World::insert`], which adds or replaces a component.
     pub fn insert<T: 'static + Send + Sync>(&mut self, entity: Entity, component: T) {
         self.queued.push(Box::new(move |world| {
             world.insert(entity, component);
         }));
     }
 
-    /// Queues the addition of a child entity to a parent entity.
+    /// Queues [`World::add_child`].
     pub fn add_child(&mut self, parent: Entity, child: Entity) {
         self.queued.push(Box::new(move |world| {
             world.add_child(parent, child);
         }));
     }
 
-    /// Queues removal of a component.
+    /// Queues [`World::remove`], which removes a component.
     pub fn remove<T: 'static + Send + Sync>(&mut self, entity: Entity) {
         self.queued.push(Box::new(move |world| {
             world.remove::<T>(entity);
         }));
     }
 
-    /// Applies all queued structural changes in insertion order.
+    /// Applies and clears all queued changes in insertion order.
     pub fn apply(&mut self, world: &mut World) {
         let queued = std::mem::take(&mut self.queued);
         for command in queued {

@@ -18,7 +18,7 @@ use crate::{
 type ComponentValue = (TypeId, Box<dyn Any + Send + Sync>);
 type ColumnTemplates = HashMap<TypeId, Box<dyn Column>>;
 
-/// Errors returned by fallible World operations.
+/// Errors returned by the fallible `try_*` operations of [`World`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WorldError {
     /// The entity handle is stale or does not exist in this world.
@@ -48,7 +48,28 @@ impl fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
-/// The ECS container for entities, components, resources, events, and archetypes.
+/// The container for entities, components, resources, and messages.
+///
+/// Entities with the same set of component types are stored together in an
+/// archetype. Any `Send + Sync + 'static` type can be a component or a resource.
+///
+/// ```
+/// use clione_core::World;
+///
+/// #[derive(Debug, PartialEq)]
+/// struct Position {
+///     x: i32,
+///     y: i32,
+/// }
+///
+/// let mut world = World::new();
+/// let entity = world.spawn();
+/// world.insert(entity, Position { x: 1, y: 2 });
+/// assert_eq!(world.get::<Position>(entity), Some(&Position { x: 1, y: 2 }));
+///
+/// world.despawn(entity);
+/// assert!(!world.is_alive(entity));
+/// ```
 #[derive(Default)]
 pub struct World {
     generations: Vec<u32>,
@@ -77,7 +98,9 @@ impl World {
         world
     }
 
-    /// Creates a parameter context for obtaining multiple queries and resources.
+    /// Creates a context for using several queries and resources at once.
+    ///
+    /// Message readers are only available in contexts created by a schedule.
     pub fn system_context(&mut self) -> SystemContext<'_> {
         SystemContext::new(self, None)
     }
@@ -90,14 +113,14 @@ impl World {
         &mut self.message_cursors
     }
 
-    /// Allocates a new entity.
+    /// Creates an entity without components.
     pub fn spawn(&mut self) -> Entity {
         let entity = self.allocate_entity();
         self.activate_reserved(entity);
         entity
     }
 
-    /// Reserves an entity and queues its activation through the world's commands.
+    /// Reserves an entity that becomes alive when the commands are flushed.
     pub fn spawn_deferred(&mut self) -> Entity {
         let entity = self.allocate_entity();
         self.reserved_entities.insert(entity);
@@ -126,7 +149,10 @@ impl World {
             .insert(entity, (Vec::new(), archetype.entities.len() - 1));
     }
 
-    /// Removes an entity and all of its components.
+    /// Removes an entity and all of its components, returning whether it was alive.
+    ///
+    /// Children are not despawned, and [`Parent`](crate::Parent) and
+    /// [`Children`](crate::Children) components of other entities are not updated.
     pub fn despawn(&mut self, entity: Entity) -> bool {
         if !self.is_alive(entity) {
             return false;
@@ -139,7 +165,7 @@ impl World {
         true
     }
 
-    /// Despawns an entity or returns an explicit error.
+    /// Removes an entity, returning [`WorldError::InvalidEntity`] if it is not alive.
     pub fn try_despawn(&mut self, entity: Entity) -> Result<(), WorldError> {
         self.despawn(entity)
             .then_some(())
@@ -147,6 +173,8 @@ impl World {
     }
 
     /// Returns whether an entity handle points to a live entity.
+    ///
+    /// Reserved entities are not alive until the commands are flushed.
     pub fn is_alive(&self, entity: Entity) -> bool {
         !self.reserved_entities.contains(&entity)
             && self
@@ -155,7 +183,7 @@ impl World {
                 .is_some_and(|generation| *generation == entity.generation)
     }
 
-    /// Inserts or replaces a component on an entity.
+    /// Inserts or replaces a component, returning whether the entity is alive.
     pub fn insert<T: 'static + Send + Sync>(&mut self, entity: Entity, component: T) -> bool {
         if !self.is_alive(entity) {
             return false;
@@ -226,7 +254,8 @@ impl World {
         }
     }
 
-    /// Inserts or replaces a component, returning an explicit error for a stale entity.
+    /// Inserts or replaces a component, returning [`WorldError::InvalidEntity`]
+    /// if the entity is not alive.
     pub fn try_insert<T: 'static + Send + Sync>(
         &mut self,
         entity: Entity,
@@ -237,7 +266,7 @@ impl World {
             .ok_or(WorldError::InvalidEntity(entity))
     }
 
-    /// Removes and returns a component from an entity.
+    /// Removes and returns a component, or `None` if the entity does not have it.
     pub fn remove<T: 'static + Send + Sync>(&mut self, entity: Entity) -> Option<T> {
         if !self.is_alive(entity) {
             return None;
@@ -262,7 +291,8 @@ impl World {
         Some(*value.downcast::<T>().expect("column type matches TypeId"))
     }
 
-    /// Removes a component or returns an explicit missing-component error.
+    /// Removes and returns a component, or an error that tells whether the entity
+    /// or the component is missing.
     pub fn try_remove<T: 'static + Send + Sync>(
         &mut self,
         entity: Entity,
@@ -290,7 +320,7 @@ impl World {
         Some(unsafe { &*pointer })
     }
 
-    /// Returns a mutable component reference for an entity.
+    /// Returns a mutable component reference and marks the component as changed.
     pub fn get_mut<T: 'static + Send + Sync>(&mut self, entity: Entity) -> Option<&mut T> {
         let type_id = component_type::<T>();
         let has_component = self.locations.get(&entity).is_some_and(|(signature, _)| {
@@ -305,6 +335,7 @@ impl World {
         self.get_mut_untracked(entity)
     }
 
+    /// Returns a mutable component reference without marking a change.
     pub(crate) fn get_mut_untracked<T: 'static + Send + Sync>(
         &mut self,
         entity: Entity,
@@ -321,17 +352,17 @@ impl World {
         Some(unsafe { &mut *pointer })
     }
 
-    /// Returns live entities that contain the component.
+    /// Returns the live entities that have the component, in index order.
     pub fn entities_with<T: 'static + Send + Sync>(&self) -> Vec<Entity> {
         self.entities_with_types(&[component_type::<T>()])
     }
 
-    /// Creates a read-only query matching entities with both components.
+    /// Creates a read-only query over two components, retained for compatibility.
     pub fn query2<A: 'static + Send + Sync, B: 'static + Send + Sync>(&self) -> Query2<'_, A, B> {
         self.query::<(&A, &B)>()
     }
 
-    /// Creates a read-only query from a tuple of component references.
+    /// Creates a read-only [`Query`].
     pub fn query<'world, Q>(&'world self) -> Query<'world, Q>
     where
         Q: QuerySpec<'world>,
@@ -339,7 +370,11 @@ impl World {
         Query::new(self, self.entities_with_types(&Q::component_types()))
     }
 
-    /// Creates a query that can read or mutate components according to `Q`.
+    /// Creates a [`QueryMut`] that can read or mutate components.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `Q` names the same component twice.
     pub fn query_mut<'world, Q>(&'world mut self) -> QueryMut<'world, Q>
     where
         Q: QueryMutSpec<'world>,
@@ -377,6 +412,7 @@ impl World {
         self.query_cache.write().unwrap().clear();
     }
 
+    /// Returns the archetype reached by adding or removing one component type.
     fn transition_signature(
         &mut self,
         current: &[TypeId],
@@ -400,27 +436,27 @@ impl World {
         key
     }
 
-    /// Inserts or replaces a world-global resource.
+    /// Inserts or replaces a resource, the single world-wide value of its type.
     pub fn insert_resource<T: 'static + Send + Sync>(&mut self, resource: T) {
         self.resources.insert(TypeId::of::<T>(), Box::new(resource));
         self.changed_resources.insert(TypeId::of::<T>());
     }
 
-    /// Returns a world-global resource.
+    /// Returns a resource, or `None` if it does not exist.
     pub fn resource<T: 'static + Send + Sync>(&self) -> Option<&T> {
         self.resources
             .get(&TypeId::of::<T>())
             .and_then(|resource| resource.downcast_ref::<T>())
     }
 
-    /// Returns a mutable world-global resource.
+    /// Returns a mutable resource and marks it as changed.
     pub fn resource_mut<T: 'static + Send + Sync>(&mut self) -> Option<&mut T> {
         let resource = self.resources.get_mut(&TypeId::of::<T>())?;
         self.changed_resources.insert(TypeId::of::<T>());
         resource.downcast_mut::<T>()
     }
 
-    /// Returns whether a resource was inserted or mutably accessed.
+    /// Returns whether a resource was inserted or mutably accessed this tick.
     pub fn is_resource_changed<T: 'static + Send + Sync>(&self) -> bool {
         self.changed_resources.contains(&TypeId::of::<T>())
     }
@@ -430,28 +466,35 @@ impl World {
         self.changed_resources.remove(&TypeId::of::<T>());
     }
 
-    /// Clears all resource change flags for the current tick.
+    /// Clears all resource change flags. [`App`](crate::App) calls this after every tick.
     pub fn clear_resource_changes(&mut self) {
         self.changed_resources.clear();
     }
 
-    /// Returns whether a component type changed during the current tick.
+    /// Returns whether component `T` changed on any entity this tick.
+    ///
+    /// Removing a component also counts as a change.
     pub fn is_component_changed<T: 'static + Send + Sync>(&self) -> bool {
         self.changed_components.contains(&TypeId::of::<T>())
     }
 
-    /// Returns whether an entity received this component since the last reset.
+    /// Returns whether an entity received this component this tick.
     pub fn is_component_added<T: 'static + Send + Sync>(&self, entity: Entity) -> bool {
         self.added_components.contains(&(entity, TypeId::of::<T>()))
     }
 
-    /// Returns whether an entity's component changed since the last reset.
+    /// Returns whether an entity's component was added, replaced, mutably
+    /// accessed, or removed this tick.
     pub fn is_entity_component_changed<T: 'static + Send + Sync>(&self, entity: Entity) -> bool {
         self.component_changes
             .contains_key(&(entity, TypeId::of::<T>()))
     }
 
-    /// Returns the latest change generation for an entity component.
+    /// Returns the generation of the latest change this tick, or `None` if the
+    /// component did not change.
+    ///
+    /// Generations increase with every component change in the world, so they can
+    /// be used to compare the order of two changes.
     pub fn component_change_generation<T: 'static + Send + Sync>(
         &self,
         entity: Entity,
@@ -461,14 +504,16 @@ impl World {
             .copied()
     }
 
-    /// Clears all component change flags for the current tick.
+    /// Clears all component change flags. [`App`](crate::App) calls this after every tick.
     pub fn clear_component_changes(&mut self) {
         self.changed_components.clear();
         self.component_changes.clear();
         self.added_components.clear();
     }
 
-    /// Returns the deferred command buffer for this world.
+    /// Returns the deferred command buffer.
+    ///
+    /// Apply it with [`World::flush_commands`]; schedules do so after every system.
     pub fn commands(&mut self) -> &mut Commands {
         &mut self.commands
     }
@@ -477,19 +522,19 @@ impl World {
         &mut self.commands
     }
 
-    /// Applies all deferred structural changes.
+    /// Applies all deferred changes.
     pub fn flush_commands(&mut self) {
         let mut commands = std::mem::take(&mut self.commands);
         commands.apply(self);
         self.commands = commands;
     }
 
-    /// Initialize state resource with a given value.
+    /// Inserts a [`State`](crate::State) resource with the given initial value.
     pub fn init_state<S: Clone + PartialEq + Send + Sync + 'static>(&mut self, state: S) {
         self.insert_resource(crate::state::State::new(state));
     }
 
-    /// Registers an event queue if it is not already present.
+    /// Registers a message type. Legacy name of [`World::add_messages`].
     pub fn add_events<T: 'static + Send + Sync>(&mut self) {
         if self.resource::<Events<T>>().is_none() {
             self.insert_resource(Events::<T>::default());
@@ -502,8 +547,8 @@ impl World {
         self.add_events::<T>();
     }
 
-    /// Advances all registered event queues, discarding messages outside their
-    /// retention window.
+    /// Advances all message queues, discarding messages outside their retention
+    /// window. [`App`](crate::App) calls this after every tick.
     pub fn update_messages(&mut self) {
         let updaters = self.message_updaters.clone();
         for update in updaters {
@@ -511,12 +556,12 @@ impl World {
         }
     }
 
-    /// Registers an event queue and sends one event.
+    /// Sends a message. Legacy name of [`World::send_message`].
     pub fn add_event<T: 'static + Send + Sync>(&mut self, event: T) {
         self.send_event(event);
     }
 
-    /// Sends an event, creating its queue when necessary.
+    /// Sends a message. Legacy name of [`World::send_message`].
     pub fn send_event<T: 'static + Send + Sync>(&mut self, event: T) {
         self.add_events::<T>();
         self.events_mut::<T>()
@@ -532,22 +577,22 @@ impl World {
             .write(message);
     }
 
-    /// Returns an event queue.
+    /// Returns a message queue. Legacy name of [`World::messages`].
     pub fn events<T: 'static + Send + Sync>(&self) -> Option<&Events<T>> {
         self.resource::<Events<T>>()
     }
 
-    /// Returns a mutable event queue.
+    /// Returns a mutable message queue. Legacy name of [`World::messages_mut`].
     pub fn events_mut<T: 'static + Send + Sync>(&mut self) -> Option<&mut Events<T>> {
         self.resource_mut::<Events<T>>()
     }
 
-    /// Returns a message queue.
+    /// Returns the queue of a message type, or `None` if it is not registered.
     pub fn messages<T: 'static + Send + Sync>(&self) -> Option<&Events<T>> {
         self.events::<T>()
     }
 
-    /// Returns a mutable message queue.
+    /// Returns the mutable queue of a message type, or `None` if it is not registered.
     pub fn messages_mut<T: 'static + Send + Sync>(&mut self) -> Option<&mut Events<T>> {
         self.events_mut::<T>()
     }
@@ -560,6 +605,10 @@ impl World {
             .insert(signature.clone(), Archetype::new(signature, HashMap::new()));
     }
 
+    /// Takes an entity out of its archetype.
+    ///
+    /// Returns its component values and empty columns of the same types, which can be
+    /// used to create the next archetype.
     fn remove_from_current_archetype(
         &mut self,
         entity: Entity,
@@ -610,6 +659,7 @@ impl World {
         );
     }
 
+    /// Updates the stored rows of all entities in one archetype.
     fn refresh_locations(&mut self, signature: &[TypeId]) {
         let archetype = self.archetypes.get(signature).unwrap();
         for (row, entity) in archetype.entities.iter().copied().enumerate() {
@@ -641,6 +691,7 @@ fn update_messages<T: 'static + Send + Sync>(world: &mut World) {
     }
 }
 
+/// A sort key that gives component signatures a canonical order.
 fn type_id_key(type_id: &TypeId) -> u64 {
     let mut hasher = DefaultHasher::new();
     type_id.hash(&mut hasher);

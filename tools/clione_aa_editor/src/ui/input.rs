@@ -1,3 +1,5 @@
+//! Key bindings and text input.
+
 use clione::prelude::*;
 
 use super::{
@@ -32,6 +34,7 @@ pub(super) fn handle_editor_input(context: &mut SystemContext) {
     }
 }
 
+/// Handles a key press, returning whether the editor should exit.
 pub(super) fn handle_key(
     state: &mut EditorState,
     key: Key,
@@ -149,6 +152,7 @@ pub(super) fn handle_key(
     false
 }
 
+/// Handles typed or pasted text according to the current mode.
 pub(super) fn handle_text(state: &mut EditorState, text: &str) {
     if state.mode == Mode::Command {
         state.command.push_str(text);

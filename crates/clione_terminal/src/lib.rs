@@ -1,6 +1,19 @@
-//! default terminal module for the clione project.
-//! This module provides the default terminal implementation for the clione engine, including terminal rendering and input handling.
+//! Terminal input and output for the Clione game engine.
+//!
+//! - [`TerminalInputPlugin`] reads keys, pasted text, and resizes and sends them as
+//!   [`InputEvent`](clione_core::InputEvent) messages.
+//! - [`TerminalRenderPlugin`] displays the
+//!   [`OutputFrame`](clione_core::OutputFrame), writing only the cells that
+//!   changed.
+//!
+//! Both plugins restore the terminal when [`App::run`](clione_core::App::run)
+//! exits.
+
 #![warn(missing_docs)]
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}
 
 mod input;
 mod plugin;

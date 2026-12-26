@@ -53,9 +53,20 @@ enum AudioData {
     Samples(SamplesBuffer),
 }
 
-/// A source of audio data for the Clione game engine.
+/// Audio that can be played any number of times, also concurrently.
 ///
 /// Cloning is cheap because the underlying data is shared.
+///
+/// ```
+/// use clione_audio::AudioSource;
+///
+/// // One second of a 440 Hz sine wave.
+/// let samples: Vec<f32> = (0..44_100)
+///     .map(|i| (i as f32 / 44_100.0 * 440.0 * std::f32::consts::TAU).sin() * 0.2)
+///     .collect();
+/// let beep = AudioSource::from_samples(1, 44_100, samples).unwrap();
+/// assert_eq!(beep.channels(), 1);
+/// ```
 #[derive(Clone)]
 pub struct AudioSource {
     data: AudioData,

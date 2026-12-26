@@ -5,6 +5,7 @@ use std::{
 
 use crate::Entity;
 
+/// A type-erased column that stores one component type of an archetype.
 pub(crate) trait Column: Any + Send + Sync {
     fn empty(&self) -> Box<dyn Column>;
     fn remove_value(&mut self, row: usize) -> Box<dyn Any + Send + Sync>;
@@ -14,6 +15,7 @@ pub(crate) trait Column: Any + Send + Sync {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
+/// The [`Column`] of component type `T`.
 pub(crate) struct TypedColumn<T> {
     pub(crate) values: Vec<T>,
 }
@@ -45,6 +47,10 @@ impl<T: 'static + Send + Sync> Column for TypedColumn<T> {
     }
 }
 
+/// The entities that have exactly the same component types.
+///
+/// A row is the position of an entity in `entities` and of its values in every
+/// column.
 pub(crate) struct Archetype {
     pub(crate) types: Vec<TypeId>,
     pub(crate) entities: Vec<Entity>,
@@ -74,6 +80,7 @@ impl Archetype {
         }
     }
 
+    /// Removes an entity and returns its component values.
     pub(crate) fn remove_entity(
         &mut self,
         entity: Entity,

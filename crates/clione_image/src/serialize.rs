@@ -4,9 +4,13 @@ use clione_core::{Cell, Color, Size};
 use clione_render::{Image, ImageAtlas, ImageSource};
 use serde::{Deserialize, Serialize};
 
+/// The signature at the start of every binary file.
 const BINARY_MAGIC: &[u8; 8] = b"CLIONIMG";
 const BINARY_VERSION: u8 = 1;
 
+/// The serialized form of [`ImageSource`].
+///
+/// These types keep the file format independent of the engine types.
 #[derive(Serialize, Deserialize)]
 enum ImageSourceData {
     Single(ImageData),
@@ -136,18 +140,18 @@ impl From<ImageSourceData> for ImageSource {
     }
 }
 
-/// Errors returned when reading or writing an image source file.
+/// Errors returned when loading or saving an image source file.
 #[derive(Debug)]
 pub enum ImageSourceFileError {
-    /// An error occurred while accessing the file.
+    /// The file could not be read or written.
     Io(io::Error),
-    /// RON serialization failed.
+    /// The image could not be converted to RON.
     Serialize(ron::Error),
-    /// RON deserialization failed.
+    /// The file is not a valid RON image. The error contains the position.
     Deserialize(ron::error::SpannedError),
-    /// Binary serialization failed.
+    /// The image could not be converted to the binary format.
     BinarySerialize(ImageSourceBinaryError),
-    /// Binary deserialization failed.
+    /// The file is not a valid binary image.
     BinaryDeserialize(ImageSourceBinaryError),
 }
 
@@ -240,7 +244,16 @@ impl fmt::Display for ImageSourceBinaryError {
 
 impl Error for ImageSourceBinaryError {}
 
-/// Serializes an image source as a RON string.
+/// Converts an image source to a RON string.
+///
+/// ```
+/// use clione_image::{from_ron, to_ron};
+/// use clione_render::{Image, ImageSource};
+///
+/// let source = ImageSource::Single(Image::from_raw_text("Hi!"));
+/// let ron = to_ron(&source).unwrap();
+/// assert_eq!(from_ron(&ron).unwrap().cells(), source.cells());
+/// ```
 pub fn to_ron(source: &ImageSource) -> Result<String, ron::Error> {
     ron::ser::to_string_pretty(
         &ImageSourceData::from(source),
@@ -248,28 +261,38 @@ pub fn to_ron(source: &ImageSource) -> Result<String, ron::Error> {
     )
 }
 
-/// Deserializes an image source from a RON string.
+/// Reads an image source from a RON string.
+///
+/// This also accepts data embedded with `include_str!`. The number of cells is
+/// not checked against the image size.
 pub fn from_ron(ron: &str) -> Result<ImageSource, ron::error::SpannedError> {
     ron::from_str::<ImageSourceData>(ron).map(Into::into)
 }
 
-/// Saves an image source to a RON file.
+/// Saves an image source as a RON file, replacing an existing file.
 pub fn save_ron(path: impl AsRef<Path>, source: &ImageSource) -> Result<(), ImageSourceFileError> {
     let ron = to_ron(source).map_err(ImageSourceFileError::Serialize)?;
     fs::write(path, ron).map_err(ImageSourceFileError::Io)
 }
 
-/// Reads an image source from a RON file.
+/// Loads an image source from a RON file.
 pub fn load_ron(path: impl AsRef<Path>) -> Result<ImageSource, ImageSourceFileError> {
     let ron = fs::read_to_string(path).map_err(ImageSourceFileError::Io)?;
     from_ron(&ron).map_err(ImageSourceFileError::Deserialize)
 }
 
-/// Serializes an image source using the versioned Clione binary format.
+/// Converts an image source to the versioned binary format.
 ///
-/// The cell array is encoded as runs of identical cells. Glyphs and color
-/// values are stored directly, while image dimensions and atlas indices are
-/// retained.
+/// Consecutive identical cells are stored once with a repeat count.
+///
+/// ```
+/// use clione_image::{from_binary, to_binary};
+/// use clione_render::{Image, ImageSource};
+///
+/// let source = ImageSource::Single(Image::from_raw_text("Hi!"));
+/// let binary = to_binary(&source).unwrap();
+/// assert_eq!(from_binary(&binary).unwrap().cells(), source.cells());
+/// ```
 pub fn to_binary(source: &ImageSource) -> Result<Vec<u8>, ImageSourceBinaryError> {
     let (kind, size, index, cells) = match source {
         ImageSource::Single(image) => (0, image.size, 0, image.cells.as_slice()),
@@ -305,7 +328,10 @@ pub fn to_binary(source: &ImageSource) -> Result<Vec<u8>, ImageSourceBinaryError
     Ok(output)
 }
 
-/// Deserializes an image source from the Clione binary format.
+/// Reads an image source from the binary format.
+///
+/// This also accepts data embedded with `include_bytes!`. The number of cells
+/// is not checked against the image size.
 pub fn from_binary(binary: &[u8]) -> Result<ImageSource, ImageSourceBinaryError> {
     let mut reader = BinaryReader::new(binary);
     if reader.read_array::<8>()? != *BINARY_MAGIC {
@@ -356,7 +382,7 @@ pub fn from_binary(binary: &[u8]) -> Result<ImageSource, ImageSourceBinaryError>
     }
 }
 
-/// Saves an image source to a Clione binary image file.
+/// Saves an image source as a binary file, replacing an existing file.
 pub fn save_binary(
     path: impl AsRef<Path>,
     source: &ImageSource,
@@ -365,12 +391,13 @@ pub fn save_binary(
     fs::write(path, binary).map_err(ImageSourceFileError::Io)
 }
 
-/// Reads an image source from a Clione binary image file.
+/// Loads an image source from a binary file.
 pub fn load_binary(path: impl AsRef<Path>) -> Result<ImageSource, ImageSourceFileError> {
     let binary = fs::read(path).map_err(ImageSourceFileError::Io)?;
     from_binary(&binary).map_err(ImageSourceFileError::BinaryDeserialize)
 }
 
+/// Appends bytes, reporting a failed allocation instead of aborting.
 fn append(output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), ImageSourceBinaryError> {
     output
         .try_reserve(bytes.len())
@@ -379,6 +406,7 @@ fn append(output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), ImageSourceBinaryErr
     Ok(())
 }
 
+/// Encodes a cell into at most 12 bytes and returns the encoded length.
 fn encode_cell(cell: Cell, output: &mut [u8]) -> usize {
     let glyph = cell.glyph.map(u32::from).unwrap_or(u32::MAX);
     output[..4].copy_from_slice(&glyph.to_le_bytes());
@@ -388,6 +416,7 @@ fn encode_cell(cell: Cell, output: &mut [u8]) -> usize {
     background_offset + background_length
 }
 
+/// Encodes a color into at most 4 bytes and returns the encoded length.
 fn encode_color(color: Color, output: &mut [u8]) -> usize {
     match color {
         Color::Default => {
@@ -409,6 +438,7 @@ fn encode_color(color: Color, output: &mut [u8]) -> usize {
     }
 }
 
+/// Reads little-endian values without going past the end of the data.
 struct BinaryReader<'a> {
     data: &'a [u8],
     offset: usize,

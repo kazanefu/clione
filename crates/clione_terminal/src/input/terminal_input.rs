@@ -5,13 +5,16 @@ use clione_input::InputMode;
 
 use super::{key_convert, raw_mode::RawModeGuard};
 
+/// Keeps a sustained input stream from blocking the game loop.
 const MAX_EVENTS_PER_TICK: usize = 256;
 
-/// Polls crossterm input without blocking the application loop.
+/// A resource that owns the terminal input modes and polls events.
 ///
-/// In raw mode each available event is published in the current tick. Line
-/// mode currently restores canonical terminal input and leaves line collection
-/// for a later implementation.
+/// [`TerminalInputPlugin`](crate::TerminalInputPlugin) drives it. Change the input
+/// mode through [`InputSettings`](clione_input::InputSettings), because the plugin
+/// applies that setting in every tick.
+///
+/// The terminal modes are restored when this value is dropped.
 #[derive(Default)]
 pub struct TerminalInput {
     pub(super) mode: RawModeGuard,
@@ -22,7 +25,7 @@ pub struct TerminalInput {
 }
 
 impl TerminalInput {
-    /// Returns whether this input instance has enabled terminal raw mode.
+    /// Returns whether raw mode is currently enabled by this instance.
     pub const fn is_raw_mode_active(&self) -> bool {
         self.mode.is_active()
     }
@@ -32,12 +35,14 @@ impl TerminalInput {
         self.last_error.as_ref()
     }
 
-    /// Takes the last input error.
+    /// Returns the last input error and clears it.
     pub fn take_error(&mut self) -> Option<io::Error> {
         self.last_error.take()
     }
 
-    /// Switches terminal input mode, restoring raw mode when leaving it.
+    /// Switches the terminal input mode.
+    ///
+    /// Leaving raw mode restores the ordinary terminal mode.
     pub fn set_mode(&mut self, mode: InputMode) -> io::Result<()> {
         self.mode.set_mode(mode)?;
         self.current_mode = mode;
@@ -62,7 +67,9 @@ impl TerminalInput {
         Ok(&self.event_buffer)
     }
 
-    /// Explicitly restores terminal input state.
+    /// Restores the ordinary terminal input mode.
+    ///
+    /// Calling it repeatedly has no effect.
     pub fn shutdown(&mut self) -> io::Result<()> {
         self.mode.shutdown()
     }

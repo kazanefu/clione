@@ -1,6 +1,8 @@
 use crate::types::Size;
 
-/// A keyboard key or text input.
+/// The logical key of a keyboard event, as affected by layout and modifiers.
+///
+/// See [`KeyCode`] for physical keys.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Key {
     /// A Unicode character.
@@ -11,19 +13,27 @@ pub enum Key {
     Enter,
     /// Backspace.
     Backspace,
-    /// Arrow key.
+    /// Up arrow.
     Up,
-    /// Arrow key.
+    /// Down arrow.
     Down,
-    /// Arrow key.
+    /// Left arrow.
     Left,
-    /// Arrow key.
+    /// Right arrow.
     Right,
-    /// A key represented by its standardized key code.
+    /// Any other key, identified by its key code.
     Code(KeyCode),
 }
 
 /// Modifier and keyboard state flags accompanying a key event.
+///
+/// ```
+/// use clione_core::KeyboardModifiers;
+///
+/// let modifiers = KeyboardModifiers::CONTROL | KeyboardModifiers::SHIFT;
+/// assert!(modifiers.contains(KeyboardModifiers::CONTROL));
+/// assert!(!modifiers.contains(KeyboardModifiers::ALT));
+/// ```
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct KeyboardModifiers(u16);
 
@@ -77,56 +87,63 @@ impl std::ops::BitOrAssign for KeyboardModifiers {
     }
 }
 
-/// The state of a button (key) input.
+/// Whether a key event reports a press or a release.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ButtonState {
-    /// The button was just pressed.
+    /// The key was pressed or repeated.
     Pressed,
-    /// The button was just released.
+    /// The key was released.
     Released,
 }
 
-/// A keyboard event.
-/// if key_code is available, it will be Some(KeyCode), otherwise None.
+/// A key press or release.
+///
+/// Key repeat is reported as further presses.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyboardEvent {
-    /// The key that was pressed or released.
+    /// The logical key.
     pub key: Key,
-    /// The key code of the key that was pressed or released.
+    /// The key code, or `None` when the input source does not provide one.
     pub key_code: Option<KeyCode>,
     /// Modifier, lock, and keypad flags.
     pub modifiers: KeyboardModifiers,
-    /// The state of the key (pressed or released).
+    /// Whether the key was pressed or released.
     pub state: ButtonState,
 }
 
-/// An input event independent of terminal parsing.
+/// An input event independent of the terminal protocol.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum InputEvent {
-    /// A keyboard event.
+    /// A key was pressed or released.
     Keyboard(KeyboardEvent),
-    /// Text input.
+    /// Text was typed or pasted.
+    ///
+    /// Typing a character produces this in addition to a keyboard event.
     Text(String),
-    /// Terminal size changed.
+    /// The terminal size changed.
     Resize(Size),
     /// The input source requested termination.
     Quit,
 }
 
-/// The state of an input event.
+/// The state of a key during the current tick.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InputState {
-    /// A key was just pressed.
+    /// The key was pressed this tick.
     JustPressed,
-    /// A key was pressed.
+    /// The key is held since an earlier tick.
     Pressed,
-    /// A key was just released.
+    /// The key was released this tick.
     JustReleased,
-    /// A key is not pressed.
+    /// The key is not pressed.
     Released,
 }
 
-/// The key code of a keyboardinput.
+/// The code of a key, named after its position on a US keyboard.
+///
+/// The variants follow the [W3C `KeyboardEvent` code values].
+///
+/// [W3C `KeyboardEvent` code values]: https://www.w3.org/TR/uievents-code/
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[repr(u32)]
 pub enum KeyCode {
@@ -302,7 +319,7 @@ pub enum KeyCode {
     ///
     /// [`Backspace`]: Self::Backspace
     Delete,
-    /// <kbd>Page Down</kbd>, <kbd>End</kbd>, or <kbd>↘</kbd>
+    /// <kbd>End</kbd> or <kbd>↘</kbd>
     End,
     /// <kbd>Help</kbd>. Not present on standard PC keyboards.
     Help,
@@ -417,19 +434,19 @@ pub enum KeyCode {
     Pause,
     /// Some laptops place this key to the left of the <kbd>↑</kbd> key.
     ///
-    /// This also the "back" button (triangle) on Android.
+    /// This is also the "back" button (triangle) on Android.
     BrowserBack,
-    /// BrowserFavorites
+    /// The browser favorites key.
     BrowserFavorites,
     /// Some laptops place this key to the right of the <kbd>↑</kbd> key.
     BrowserForward,
     /// The "home" button on Android.
     BrowserHome,
-    /// BrowserRefresh
+    /// The browser refresh key.
     BrowserRefresh,
-    /// BrowserSearch
+    /// The browser search key.
     BrowserSearch,
-    /// BrowserStop
+    /// The browser stop key.
     BrowserStop,
     /// <kbd>Eject</kbd> or <kbd>⏏</kbd>. This key is placed in the function section on some Apple
     /// keyboards.
@@ -438,42 +455,42 @@ pub enum KeyCode {
     LaunchApp1,
     /// Sometimes labeled <kbd>Calculator</kbd> on the keyboard
     LaunchApp2,
-    /// LaunchMail
+    /// The mail key.
     LaunchMail,
-    /// MediaPlayPause
+    /// The play/pause key.
     MediaPlayPause,
-    /// MediaSelect
+    /// The media selection key.
     MediaSelect,
-    /// MediaStop
+    /// The media stop key.
     MediaStop,
-    /// MediaTrackNext
+    /// The next track key.
     MediaTrackNext,
-    /// MediaTrackPrevious
+    /// The previous track key.
     MediaTrackPrevious,
     /// This key is placed in the function section on some Apple keyboards, replacing the
     /// <kbd>Eject</kbd> key.
     Power,
-    /// Sleep
+    /// The sleep key.
     Sleep,
-    /// AudioVolumeDown
+    /// The volume down key.
     AudioVolumeDown,
-    /// AudioVolumeMute
+    /// The mute key.
     AudioVolumeMute,
-    /// AudioVolumeUp
+    /// The volume up key.
     AudioVolumeUp,
-    /// WakeUp
+    /// The wake-up key.
     WakeUp,
     /// Legacy modifier key. Also called "Super" in certain places.
     Meta,
     /// Legacy modifier key.
     Hyper,
-    /// Turbo
+    /// The turbo key.
     Turbo,
-    /// Abort
+    /// The abort key.
     Abort,
-    /// Resume
+    /// The resume key.
     Resume,
-    /// Suspend
+    /// The suspend key.
     Suspend,
     /// Found on Sun’s USB keyboard.
     Again,

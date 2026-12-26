@@ -1,18 +1,22 @@
 use crate::{CollisionContext, pair::CollisionPair};
 
-/// An event representing a collision between two entities.
+/// A message about the collision of two entities.
+///
+/// Exactly one event is sent per update for every colliding pair, and one more when
+/// the collision ends.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CollisionEvent {
-    /// The collision has started between the two entities.
+    /// The entities overlap and did not in the previous update.
     Started(CollisionPair, CollisionContext),
-    /// The collision is persisting between the two entities.
+    /// The entities still overlap.
     Persisted(CollisionPair, CollisionContext),
-    /// The collision has ended between the two entities.
+    /// The entities no longer overlap, or one of them has lost its collider or was
+    /// despawned. The context is that of the last overlap.
     Ended(CollisionPair, CollisionContext),
 }
 
 impl CollisionEvent {
-    /// Returns the pair associated with this event.
+    /// Returns the entities involved.
     pub const fn pair(self) -> CollisionPair {
         match self {
             Self::Started(pair, _) | Self::Persisted(pair, _) | Self::Ended(pair, _) => pair,

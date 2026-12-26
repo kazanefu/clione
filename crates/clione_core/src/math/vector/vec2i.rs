@@ -1,4 +1,6 @@
-/// A signed terminal/grid coordinate.
+/// A two-dimensional integer vector, used for cell positions.
+///
+/// Converting from [`Vec2`] rounds both components down.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Vec2i {
     /// Horizontal coordinate.
@@ -8,7 +10,7 @@ pub struct Vec2i {
 }
 
 impl Vec2i {
-    /// Creates a integer 2D vector with the given coordinates.
+    /// Creates a vector from its components.
     pub const fn new(x: i32, y: i32) -> Self {
         Self { x, y }
     }

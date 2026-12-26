@@ -1,6 +1,17 @@
-//! default input module for clione engine, including keyboard input and text input.
+//! Keyboard and text input state for the Clione game engine.
+//!
+//! [`InputPlugin`] turns [`InputEvent`](clione_core::InputEvent) messages into two
+//! resources that systems can query during `Update`: [`KeyboardInput`] and
+//! [`TextInput`].
+//!
+//! This crate does not read the terminal itself. An input source such as
+//! `clione_terminal::TerminalInputPlugin` has to send the messages.
 
 #![warn(missing_docs)]
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}
 
 mod keyboard;
 mod plugin;

@@ -2,34 +2,44 @@ use std::collections::HashSet;
 
 use clione_core::{ButtonState, InputEvent, InputState, Key, KeyCode};
 
-/// `Resource` for keyboard input state.
-/// Represents the state of keyboard input for a single frame.
+/// A resource with the state of all keys in the current tick.
+///
+/// Keys can be looked up by [`Key`] or by [`KeyCode`]. Key repeat counts as a new
+/// press.
+///
+/// Not every terminal reports key releases. Without them, a key stays
+/// [`pressed`](Self::pressed) after its first press, so check
+/// [`TerminalCapabilities::key_release`](crate::TerminalCapabilities::key_release)
+/// or use [`just_pressed`](Self::just_pressed).
 #[derive(Debug, Default)]
 pub struct KeyboardInput {
-    /// The set of keys that are currently pressed.
+    /// Key codes that are currently held.
     pressed_codes: HashSet<KeyCode>,
-    /// The set of keys that were pressed during this frame.
+    /// Key codes that were pressed this tick.
     just_pressed_codes: HashSet<KeyCode>,
-    /// The set of keys that were released during this frame.
+    /// Key codes that were released this tick.
     just_released_codes: HashSet<KeyCode>,
-    /// The set of keys that are currently pressed.
+    /// Keys that are currently held.
     pressed: HashSet<Key>,
-    /// The set of keys that were pressed during this frame.
+    /// Keys that were pressed this tick.
     just_pressed: HashSet<Key>,
-    /// The set of keys that were released during this frame.
+    /// Keys that were released this tick.
     just_released: HashSet<Key>,
     quit_requested: bool,
 }
 
-/// A trait for types that can be used to identify keys in the `KeyboardInput` struct. This trait allows for checking the state of keys using different key representations, such as `KeyCode` and `Key`.
+/// A value that identifies a key in [`KeyboardInput`]: a [`Key`] or a [`KeyCode`].
 pub trait KeyIdentifier {
-    /// Returns whether the key is currently pressed.
+    /// Returns whether the key is currently held.
     fn pressed(&self, keyboard_input: &KeyboardInput) -> bool;
-    /// Returns whether the key was pressed during this frame.
+    /// Returns whether the key was pressed this tick.
     fn just_pressed(&self, keyboard_input: &KeyboardInput) -> bool;
-    /// Returns whether the key was released during this frame.
+    /// Returns whether the key was released this tick.
     fn just_released(&self, keyboard_input: &KeyboardInput) -> bool;
-    /// Returns the current state of the key as an `InputState`.
+    /// Returns the state of the key.
+    ///
+    /// A press or release in the current tick takes precedence over
+    /// [`InputState::Pressed`] and [`InputState::Released`].
     fn state(&self, input: &KeyboardInput) -> InputState {
         if self.just_pressed(input) {
             InputState::JustPressed
@@ -72,19 +82,20 @@ impl KeyboardInput {
     pub fn get<T: KeyIdentifier>(&self, key: T) -> InputState {
         key.state(self)
     }
-    /// Returns whether a key is currently pressed.
+    /// Returns whether a key is currently held, including the tick of the press.
     pub fn pressed<T: KeyIdentifier>(&self, key: T) -> bool {
         key.pressed(self)
     }
-    /// Returns whether a key was pressed during this frame.
+    /// Returns whether a key was pressed this tick.
     pub fn just_pressed<T: KeyIdentifier>(&self, key: T) -> bool {
         key.just_pressed(self)
     }
-    /// Returns whether a key was released during this frame.
+    /// Returns whether a key was released this tick.
     pub fn just_released<T: KeyIdentifier>(&self, key: T) -> bool {
         key.just_released(self)
     }
-    /// Returns whether a terminal quit event was received during this frame.
+    /// Returns whether the input source requested termination this tick, for
+    /// example because of Ctrl-C.
     pub fn quit_requested(&self) -> bool {
         self.quit_requested
     }
@@ -120,7 +131,7 @@ impl KeyboardInput {
         }
     }
 
-    /// Clears transient key states.
+    /// Clears the state that only lasts for one tick.
     pub(crate) fn clear_frame(&mut self) {
         self.just_pressed_codes.clear();
         self.just_released_codes.clear();

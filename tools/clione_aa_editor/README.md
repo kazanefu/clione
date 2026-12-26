@@ -1,67 +1,105 @@
 # clione_aa_editor
 
-A terminal ASCII-art editor for Clione `ImageSource` assets. It uses Clione's
-default input and rendering plugins and stores images as RON in `.climage` or
-run-length encoded binary in `.bclimg` files.
+A terminal ASCII-art editor for the image files of the
+[Clione](https://github.com/kazanefu/clione) game engine.
 
-Install the published binary with:
+## Usage
 
-```text
+Install the editor and open a file:
+
+```sh
 cargo install clione_aa_editor
-```
-
-Then launch it with:
-
-```text
 clione-aa-editor assets/ship.climage --width 10 --height 5
 ```
 
 Or run it from the workspace:
 
-```text
+```sh
 cargo run -p clione_aa_editor -- assets/ship.climage --width 10 --height 5
 ```
 
-Set the terminal output frame size independently from the image canvas with
-`--frame-width` and `--frame-height`:
+If the file does not exist, a transparent canvas is created and saved immediately, along
+with missing directories. The extension selects the format:
 
-```text
-clione-aa-editor assets/ship.climage --frame-width 100 --frame-height 30
-```
+| Extension | Format |
+| --- | --- |
+| `.climage` (default) | RON text |
+| `.bclimg` | Run-length encoded binary |
 
-If the file does not exist, the editor creates and saves a blank canvas
-immediately. New files default to 32x16. Existing files retain the dimensions
-stored in the image. The frame defaults to 80 columns and an image-fitted
-height (up to 24 rows); custom dimensions are bounded to 131072 total cells and
-must be at least 6 rows tall. Large images use a scrollable viewport. The file
-information row shows image/frame sizes and the zero-based cursor and camera
-(viewport top-left) coordinates. `--hight` is accepted as an alias for
-`--height`. Moving the cursor scrolls the viewport as needed; Ctrl+Arrow pans
-it independently.
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--width N`, `--height N` | Canvas size of a new file; existing files keep their size | 32x16 |
+| `--frame-width N` | Width of the editor in the terminal | 80 |
+| `--frame-height N` | Height of the editor in the terminal, at least 6 | Image height + 5, up to 24 |
+| `--help` | Show the usage | |
+
+An image can have up to 65,536 cells and the frame up to 131,072. For an atlas, only the
+current image is shown and edited.
+
+## Screen
+
+The second row shows the file, the image and frame sizes, the mode, and the zero-based
+positions of the cursor and the view. Images that are larger than the frame scroll with the
+cursor.
+
+## Keys
 
 | Key | Action |
 | --- | --- |
-| Arrow keys | Move the cell cursor |
-| Ctrl+Arrow keys | Pan the camera by one cell |
-| Printable keys | Write a glyph in Text mode |
-| Backspace / Delete | Clear the current glyph |
-| Ctrl+M | Cycle Text, Foreground, and Background modes |
-| `d`, `t`, `[` / `]` | Set Default/Transparent or cycle indexed color in a color mode |
-| Ctrl+P | Open the command prompt |
+| Arrow keys | Move the cursor |
+| Ctrl+Arrow keys | Scroll the view without moving the cursor |
+| Enter | Move to the start of the next row |
+| Ctrl+M | Switch between Text, Foreground, and Background mode |
+| Ctrl+P | Open the command prompt; Escape closes it |
+| Ctrl+Z / Ctrl+Y | Undo / redo, up to 100 steps |
 | Ctrl+S | Save |
 | Ctrl+Q | Quit; press again to discard unsaved changes |
-| Ctrl+Z / Ctrl+Y | Undo / redo |
-| Ctrl+L | Clear the command/status line |
-| F1 | Toggle help |
+| Ctrl+L | Clear the status line |
+| F1 or Ctrl+H | Toggle help |
 
-Commands include `save`, `undo`, `redo`, `clear`, `mode text|fg|bg`, and color
-assignments such as `fg rgb 255 80 20`, `bg indexed 42`, `fg default`, and
-`bg transparent`. Use `resize WIDTH HEIGHT` to change the canvas while editing;
-the overlapping top-left area is preserved, new cells are transparent, and
-undo/redo restores previous dimensions. Use `format ron` or `format binary` to
-switch the output format during editing. This changes the output extension to
-`.climage` or `.bclimg` and marks the document modified; Ctrl+S writes the
-current image to the new path without immediately modifying the previous file.
-To enter an RGB color, press Ctrl+P, type `fg rgb R G B` or `bg rgb R G B`,
-then press Enter. Each channel is a decimal value from 0 to 255. The two
-instruction rows at the bottom wrap to the available editor width.
+In Text mode:
+
+| Key | Action |
+| --- | --- |
+| Printable keys | Write a glyph and advance |
+| Backspace | Move back and clear that glyph |
+| Delete | Clear the glyph under the cursor |
+
+In Foreground and Background mode, these keys change the color of the current cell:
+
+| Key | Action |
+| --- | --- |
+| `d` | Use the default color |
+| `t` | Make the color transparent |
+| `[` / `]` | Select the previous / next indexed color |
+
+Some terminals send Enter for Ctrl+M. Use the `mode` command there.
+
+## Commands
+
+Press Ctrl+P, type a command, and press Enter.
+
+| Command | Action |
+| --- | --- |
+| `save` | Save the file |
+| `quit`, `quit!` | Quit; `quit!` discards unsaved changes |
+| `undo`, `redo` | Undo or redo a change |
+| `clear` | Make the whole canvas transparent |
+| `resize WIDTH HEIGHT` | Change the canvas size, keeping the top-left part |
+| `mode text\|fg\|bg` | Switch the mode |
+| `fg COLOR`, `bg COLOR` | Set the color of the current cell |
+| `format ron\|binary` | Change the format and file extension |
+| `help` | Toggle help |
+
+`COLOR` is `default`, `transparent`, `indexed N`, or `rgb R G B`, with numbers from 0 to
+255. For example, `fg rgb 255 80 20`.
+
+After `format`, the next save writes a new file. The previous file is left unchanged.
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0] or the [MIT license], at
+your option.
+
+[Apache License, Version 2.0]: https://github.com/kazanefu/clione/blob/main/LICENSE-APACHE
+[MIT license]: https://github.com/kazanefu/clione/blob/main/LICENSE-MIT

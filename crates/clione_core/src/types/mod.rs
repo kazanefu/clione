@@ -1,6 +1,6 @@
 use crate::math::Vec2i;
 
-/// A non-negative terminal/grid size.
+/// A size in terminal cells.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Size {
     /// Width in cells.
@@ -16,12 +16,12 @@ impl Size {
     }
 }
 
-/// An axis-aligned rectangle in terminal coordinates.
+/// An axis-aligned rectangle in terminal cells.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Rect {
     /// Top-left position.
     pub min: Vec2i,
-    /// Extent of the rectangle.
+    /// Width and height.
     pub size: Size,
 }
 
@@ -32,6 +32,8 @@ impl Rect {
     }
 
     /// Returns whether a point lies inside the rectangle.
+    ///
+    /// The right and bottom edges are exclusive.
     pub fn contains(self, point: Vec2i) -> bool {
         point.x >= self.min.x
             && point.y >= self.min.y
@@ -56,7 +58,7 @@ pub enum Color {
         /// Blue channel.
         b: u8,
     },
-    /// Preserve the color from a lower layer.
+    /// No color of its own; the color of a lower layer shows through.
     Transparent,
 }
 
@@ -72,7 +74,11 @@ impl Color {
             _ => self,
         }
     }
-    /// Converts an indexed color to RGB, leaving other colors unchanged.
+    /// Converts any color to an RGB value.
+    ///
+    /// Indexed colors are approximated by reading the index as 3 bits of red, 3
+    /// bits of green, and 2 bits of blue, which differs from the usual terminal
+    /// palette. Default and transparent colors become [`Color::Default`].
     pub const fn convert_to_rgb(self) -> Self {
         match self {
             Self::Indexed(index) => {
@@ -87,11 +93,21 @@ impl Color {
     }
 }
 
-/// A single terminal cell with optional glyph and colors.
+/// A terminal cell with an optional glyph and colors.
+///
+/// ```
+/// use clione_core::{Cell, Color};
+///
+/// let cell = Cell::new('@').foreground(Color::rgb(255, 200, 0));
+/// assert_eq!(cell.glyph, Some('@'));
+/// assert_eq!(cell.background, Color::Default);
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cell {
-    /// Character displayed by the cell. `None` preserves the lower layer's glyph
-    /// when cells are composited into an [`OutputFrame`].
+    /// The displayed character, which should be one column wide.
+    ///
+    /// `None` keeps the glyph of a lower layer when cells are composited into an
+    /// [`OutputFrame`].
     pub glyph: Option<char>,
     /// Foreground color.
     pub foreground: Color,
@@ -110,7 +126,7 @@ impl Default for Cell {
 }
 
 impl Cell {
-    /// Creates a cell.
+    /// Creates a cell with a character and default colors.
     pub const fn new(character: char) -> Self {
         Self {
             glyph: Some(character),
@@ -119,7 +135,7 @@ impl Cell {
         }
     }
 
-    /// Creates a fully transparent cell.
+    /// Creates a cell that leaves lower layers unchanged.
     pub const fn transparent() -> Self {
         Self {
             glyph: None,
@@ -128,19 +144,19 @@ impl Cell {
         }
     }
 
-    /// Sets the foreground color.
+    /// Returns the cell with another foreground color.
     pub const fn foreground(mut self, color: Color) -> Self {
         self.foreground = color;
         self
     }
 
-    /// Sets the background color.
+    /// Returns the cell with another background color.
     pub const fn background(mut self, color: Color) -> Self {
         self.background = color;
         self
     }
 
-    /// Returns whether the glyph is transparent.
+    /// Returns whether the cell has no glyph.
     pub const fn is_glyph_transparent(self) -> bool {
         self.glyph.is_none()
     }
@@ -153,11 +169,14 @@ impl Cell {
     }
 }
 
-/// A render layer identifier used by cameras to select sprites.
+/// A label that cameras use to select sprites.
+///
+/// Layers do not define the drawing order. That is decided by the camera order and
+/// the sprite priority.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Layer(pub i16);
 
-/// A terminal frame made of cells.
+/// A grid of cells stored row by row, with `(0, 0)` at the top left.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Frame {
     size: Size,
@@ -165,7 +184,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Creates a cleared frame.
+    /// Creates a frame filled with [`Cell::default`].
     pub fn new(size: Size) -> Self {
         Self {
             size,
@@ -173,7 +192,7 @@ impl Frame {
         }
     }
 
-    /// Create a frame with all cells transparent.
+    /// Creates a frame filled with [`Cell::transparent`].
     pub fn new_transparent(size: Size) -> Self {
         Self {
             size,
@@ -186,17 +205,17 @@ impl Frame {
         self.size
     }
 
-    /// Clears every cell.
+    /// Resets every cell to [`Cell::default`].
     pub fn clear(&mut self) {
         self.cells.fill(Cell::default());
     }
 
-    /// Clears every cell to transparent.
+    /// Resets every cell to [`Cell::transparent`].
     pub fn clear_transparent(&mut self) {
         self.cells.fill(Cell::transparent());
     }
 
-    /// Sets a cell, returning whether the position was inside the frame.
+    /// Replaces a cell, returning whether the position is inside the frame.
     pub fn set(&mut self, point: Vec2i, cell: Cell) -> bool {
         let Some(index) = self.index(point) else {
             return false;
@@ -205,11 +224,12 @@ impl Frame {
         true
     }
 
-    /// Returns a cell at a position.
+    /// Returns the cell at a position, or `None` outside the frame.
     pub fn get(&self, point: Vec2i) -> Option<Cell> {
         self.index(point).map(|index| self.cells[index])
     }
-    /// Returns the index of a cell at a position, or `None` if the position is outside the frame.
+    /// Returns the index into [`Frame::cells`] of a position, or `None` outside
+    /// the frame.
     pub fn index(&self, point: Vec2i) -> Option<usize> {
         if point.x < 0
             || point.y < 0
@@ -221,19 +241,21 @@ impl Frame {
         Some(point.y as usize * usize::from(self.size.width) + point.x as usize)
     }
 
-    /// Returns a slice of all cells in the frame.
+    /// Returns all cells, row by row.
     pub fn cells(&self) -> &[Cell] {
         &self.cells
     }
 
-    /// Updates the frame with the contents of another frame, resizing if necessary.
+    /// Replaces the contents and size with those of another frame.
+    ///
+    /// Reuses the existing allocation when possible.
     pub fn project_from_frame(&mut self, source_frame: &Frame) {
         self.cells.clear();
         self.cells.extend_from_slice(source_frame.cells());
         self.size = source_frame.size();
     }
 
-    /// Returns an iterator over all cells in the frame, yielding their position and value.
+    /// Iterates over all positions and cells, row by row.
     pub fn iter(&self) -> impl Iterator<Item = (Vec2i, Cell)> + '_ {
         self.cells.iter().enumerate().map(move |(index, &cell)| {
             let x = index % usize::from(self.size.width);
@@ -243,23 +265,28 @@ impl Frame {
     }
 }
 
-/// A frame with the order of rendered layers.
+/// The frame that all cameras draw into.
+///
+/// For the glyph, the foreground, and the background of every cell it remembers
+/// which camera order and sprite priority wrote them. Each of the three is only
+/// overwritten by an equal or higher rank, so drawing order does not matter unless
+/// ranks are equal.
 pub struct OutputFrame {
-    /// The frame to be rendered.
+    /// The composited cells.
     pub frame: Frame,
 
-    /// The order of rendered glyphs. Each tuple contains camera_order and object_priority.
+    /// The `(camera order, sprite priority)` that wrote each glyph.
     pub glyph_order: Vec<(i32, i32)>,
 
-    /// The order of rendered backgrounds. Each tuple contains camera_order and object_priority.
+    /// The `(camera order, sprite priority)` that wrote each background.
     pub background_order: Vec<(i32, i32)>,
 
-    /// The order of rendered foregrounds. Each tuple contains camera_order and object_priority.
+    /// The `(camera order, sprite priority)` that wrote each foreground.
     pub foreground_order: Vec<(i32, i32)>,
 }
 
 impl OutputFrame {
-    /// Creates a new output frame with the given size.
+    /// Creates a transparent output frame.
     pub fn new(size: Size) -> Self {
         Self {
             frame: Frame::new_transparent(size),
@@ -275,14 +302,14 @@ impl OutputFrame {
         }
     }
 
-    /// Refreshes the rendered order, clearing it for the next frame.
+    /// Forgets all recorded ranks without changing the cells.
     pub fn refresh_rendered_order(&mut self) {
         self.glyph_order.fill((i32::MIN, i32::MIN));
         self.background_order.fill((i32::MIN, i32::MIN));
         self.foreground_order.fill((i32::MIN, i32::MIN));
     }
 
-    /// Clears the frame and refreshes the rendered order.
+    /// Makes the frame transparent and forgets all recorded ranks.
     pub fn clear(&mut self) {
         self.frame.clear_transparent();
         self.refresh_rendered_order();
@@ -337,8 +364,11 @@ impl OutputFrame {
         }
     }
 
-    /// Attempts to set a cell at a position using camera order and object
-    /// priority. Returns whether the position is inside the frame.
+    /// Draws a cell with the given rank, returning whether the position is
+    /// inside the frame.
+    ///
+    /// Transparent parts of the cell and parts that were already drawn with a
+    /// higher rank are left unchanged.
     pub fn set(
         &mut self,
         point: Vec2i,
@@ -367,6 +397,6 @@ pub use input::{
     ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
 };
 
-/// A newtype wrapper for a terminal size value.
+/// The size of a terminal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TerminalSize(pub Size);

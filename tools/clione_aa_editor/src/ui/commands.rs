@@ -1,8 +1,11 @@
+//! Commands of the prompt and the actions shared with key bindings.
+
 use clione::prelude::*;
 
 use super::state::{EditorState, MAX_EDIT_CELLS, Mode, Snapshot};
 use crate::file::{self, ImageFormat};
 
+/// Runs the typed command, returning whether the editor should exit.
 pub(super) fn execute_command(state: &mut EditorState) -> bool {
     let command = state.command.trim().to_owned();
     let mut words = command.split_whitespace();
@@ -134,6 +137,7 @@ pub(super) fn resize_canvas(state: &mut EditorState, size: Size) -> Result<(), S
     Ok(())
 }
 
+/// Resizes every image of the source, keeping the top-left part of each.
 pub(super) fn resized_source(source: &ImageSource, size: Size) -> Result<ImageSource, String> {
     let old_size = source.size();
     match source {
@@ -190,6 +194,7 @@ pub(super) fn resize_cells(
     Ok(resized)
 }
 
+/// Copies the area that both sizes have in common.
 pub(super) fn copy_overlap(source: &[Cell], old_size: Size, target: &mut [Cell], new_size: Size) {
     let copy_width = usize::from(old_size.width.min(new_size.width));
     let copy_height = usize::from(old_size.height.min(new_size.height));
@@ -228,6 +233,7 @@ pub(super) fn save(state: &mut EditorState) {
     state.ui_dirty = true;
 }
 
+/// Changes the extension of the output path. The new file is written on save.
 pub(super) fn set_format(state: &mut EditorState, format: ImageFormat) {
     match file::format_for_path(&state.path) {
         Ok(current) if current == format => {
@@ -251,6 +257,9 @@ pub(super) fn set_format(state: &mut EditorState, format: ImageFormat) {
     state.ui_dirty = true;
 }
 
+/// Returns whether the editor may exit.
+///
+/// The first request with unsaved changes only shows a warning.
 pub(super) fn request_quit(state: &mut EditorState) -> bool {
     if state.dirty && !state.quit_armed {
         state.quit_armed = true;

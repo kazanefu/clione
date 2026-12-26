@@ -1,9 +1,15 @@
 use crate::Entity;
 
-/// A component that represents the parent of an entity in a hierarchy.
+/// The parent of an entity.
+///
+/// Use [`World::add_child`](crate::World::add_child) to set it together with
+/// [`Children`]. Transform propagation follows [`Children`]; this component marks
+/// entities that are not roots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parent(pub Entity);
 
-/// A component that represents the children of an entity in a hierarchy.
+/// The children of an entity, whose transforms are relative to it.
+///
+/// The hierarchy must not contain cycles.
 #[derive(Debug, Default, Clone)]
 pub struct Children(pub Vec<Entity>);

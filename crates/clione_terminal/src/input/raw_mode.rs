@@ -6,9 +6,11 @@ use crossterm::event::{
     PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 
+/// Tracks the terminal modes enabled for input and restores them when dropped.
 #[derive(Default)]
 pub(super) struct RawModeGuard {
     raw_mode_active: bool,
+    /// Whether raw mode was ever enabled, for the status report.
     raw_mode_was_enabled: bool,
     pub(super) keyboard_enhancement_active: bool,
     keyboard_enhancement_supported: Option<bool>,
@@ -73,6 +75,7 @@ impl RawModeGuard {
         )
     }
 
+    /// Restores every active mode, returning the first error.
     fn disable(&mut self) -> io::Result<()> {
         let mut first_error = None;
         if self.bracketed_paste_active {
@@ -100,6 +103,7 @@ impl RawModeGuard {
     }
 }
 
+/// Enables a mode unless it is active, returning whether it is supported.
 fn enable_optional_mode(
     active: &mut bool,
     enable: impl FnOnce() -> io::Result<()>,

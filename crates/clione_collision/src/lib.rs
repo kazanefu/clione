@@ -1,5 +1,19 @@
+//! 2D collision detection for the Clione game engine.
+//!
+//! [`CollisionPlugin`] checks every entity that has a [`Collider`] and reports
+//! overlaps in two ways:
+//!
+//! - [`CollisionEvent`] messages when a collision starts, persists, or ends.
+//! - The [`CollisionState`] resource, which lists the current collisions.
+//!
+//! Colliders only overlap if they share an area; touching edges do not count.
+//! Moving or pushing apart the entities is left to the game.
+
 #![warn(missing_docs)]
-//! A collision detection library for the clione game engine.
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}
 
 mod collider;
 mod context;

@@ -1,8 +1,12 @@
 use crate::prelude::*;
 
-/// A default plugin that adds core, rendering, collision, input, and terminal I/O plugins.
+/// Installs everything a game needs: transforms, rendering, collision detection,
+/// input, and terminal I/O.
+///
+/// Adding it immediately switches the terminal to the alternate screen. Tests should
+/// add only the plugins they need instead.
 pub struct DefaultPlugin {
-    /// The output frame size for the default plugin.
+    /// The size of the rendered frame in cells. It does not follow the terminal size.
     pub output_frame_size: Size,
 }
 

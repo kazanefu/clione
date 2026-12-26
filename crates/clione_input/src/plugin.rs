@@ -2,17 +2,20 @@ use clione_core::{App, InputEvent, Plugin, ScheduleStage, SystemContext, SystemS
 
 use crate::{keyboard::KeyboardInput, settings::InputSettings, text::TextInput};
 
-/// Systems that clear per-frame input state.
+/// Systems that clear per-tick input state, in `PreInput`.
 pub struct InputResetSet;
 
 impl SystemSet for InputResetSet {}
 
-/// Systems that translate input events into input state.
+/// Systems that translate input events into input state, in `Input`.
 pub struct InputProcessingSet;
 
 impl SystemSet for InputProcessingSet {}
 
-/// A plugin that adds input handling to the application.
+/// Installs [`KeyboardInput`], [`TextInput`], and [`InputSettings`] and keeps them
+/// up to date.
+///
+/// It also registers the [`InputEvent`] message.
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
@@ -24,7 +27,7 @@ impl Plugin for InputPlugin {
         // Register the input message queue.
         app.world_mut().add_messages::<InputEvent>();
 
-        // Clear transient states at the beginning of each frame.
+        // Clear per-tick states before new events are processed.
         app.add_systems_in_set(
             ScheduleStage::PreInput,
             InputResetSet,

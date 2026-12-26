@@ -1,56 +1,85 @@
 # clione_terminal
 
-Provides terminal input and output plugins for Clione.
+Terminal input and output for the Clione game engine, built on
+[crossterm](https://crates.io/crates/crossterm).
 
-## Raw input
+Part of the [Clione](https://github.com/kazanefu/clione) game engine. `clione::DefaultPlugin`
+includes both plugins.
 
-Install `TerminalInputPlugin` to poll crossterm events without blocking the game
-loop. Events are written to the `Messages<InputEvent>` queue; install
-`clione_input::InputPlugin` as well to populate `KeyboardInput` and `TextInput`.
-
-```rust,ignore
-use clione_core::{App, InputEvent, Messages};
-use clione_input::{InputMode, InputSettings};
-use clione_terminal::{TerminalInput, TerminalInputPlugin};
+```rust,no_run
+use clione_core::{App, OutputFrame, Size};
+use clione_input::InputPlugin;
+use clione_terminal::{TerminalInputPlugin, TerminalRenderPlugin};
 
 let mut app = App::new();
-app.add_plugins(TerminalInputPlugin);
-
-// Switch modes at runtime. Line mode currently only restores canonical input;
-// line editing and submission are planned separately.
-app.world_mut()
-    .resource_mut::<InputSettings>()
-    .unwrap()
-    .set_mode(InputMode::Raw);
-
-// Read messages from a system using SystemContext::message_reader::<InputEvent>().
+app.insert_resource(OutputFrame::new(Size::new(80, 24)));
+app.add_plugins(InputPlugin)
+    .add_plugins(TerminalInputPlugin)
+    .add_plugins(TerminalRenderPlugin);
+app.run();
 ```
 
-For mode changes during play, update the resource; the terminal is switched on
-the next `PreInput` pass:
+## Output
 
-```rust,ignore
-app.world_mut()
-    .resource_mut::<InputSettings>()
-    .unwrap()
-    .set_mode(InputMode::Line);
+`TerminalRenderPlugin` displays the `OutputFrame` resource, which
+`clione_render::DefaultRenderPlugin` normally provides. Adding the plugin switches to the
+alternate screen, hides the cursor, and disables line wrapping. After the first frame,
+only cells that changed are written.
+
+`TerminalRenderer` can also be used on its own with any `std::io::Write`.
+
+## Input
+
+`TerminalInputPlugin` polls the terminal in every `PreInput` stage without blocking and
+sends `InputEvent` messages. Add `clione_input::InputPlugin` before it to get the
+`KeyboardInput` and `TextInput` resources.
+
+- A typed character produces a keyboard event and, unless Control or Alt is held, a
+  `Text` event.
+- At most 256 terminal events are handled per tick, so sustained input cannot block the
+  game.
+- Kitty keyboard enhancement and bracketed paste are requested when raw mode starts.
+  Terminals without them still report ordinary key events. The terminal does not confirm
+  the request, so `InputSettings::capabilities` may be too optimistic.
+
+### Input modes
+
+`InputMode::Raw` is the default. `InputMode::Line` restores the ordinary terminal mode,
+but reading lines is not implemented yet, so it produces no events. The mode can be
+changed while the game is running and takes effect in the next `PreInput` stage:
+
+```rust
+use clione_core::App;
+use clione_input::{InputMode, InputSettings};
+
+fn use_line_mode(app: &mut App) {
+    app.world_mut()
+        .resource_mut::<InputSettings>()
+        .unwrap()
+        .set_mode(InputMode::Line);
+}
 ```
 
-`TerminalInput` owns raw-mode state and requests Kitty keyboard enhancement
-flags and bracketed paste through crossterm when raw mode starts. Unsupported
-terminals fall back to their ordinary crossterm key events. A maximum of 256 terminal events are
-consumed per tick so a sustained input stream cannot monopolize an update.
-Call `TerminalInput::shutdown()` for explicit restoration; its `Drop`
-implementation also attempts to restore keyboard flags and raw mode.
+### Ctrl-C and errors
 
-The last I/O failure is exposed by `TerminalInput::last_error()` or
-`TerminalInput::take_error()`. Character keys include both a keyboard event
-and a `Text` event when they are not modified by Control or Alt. Raw mode also
-maps Ctrl-C to `InputEvent::Quit`. The plugin also handles Ctrl-C process
-signals and requests `AppExit`, allowing the terminal modes and screen to be
-restored. An input I/O failure is reported and also requests `AppExit` rather
-than leaving the application running without input.
+In raw mode, Ctrl-C is an ordinary key that additionally sends `InputEvent::Quit`. The
+game decides what to do, for example by checking `KeyboardInput::quit_requested`. If
+Ctrl-C arrives as a process signal instead, the plugin also requests `AppExit` so that
+the terminal is restored.
 
-When `TerminalRenderPlugin` is installed, shutdown prints the selected input
-mode, whether raw mode was restored, the status of Kitty keyboard enhancement
-and bracketed paste, Ctrl-C handler availability, and any final input error.
+A failure to read input requests `AppExit` as well. The error is available from
+`TerminalInput::last_error` and `TerminalInput::take_error`.
+
+## Restoring the terminal
+
+The terminal is restored when `App::run` returns, and also when the resources are
+dropped. After restoring the screen, the render plugin prints a one-line input status to
+standard error: the input mode, the state of each terminal feature, and the last error.
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0] or the [MIT license], at
+your option.
+
+[Apache License, Version 2.0]: https://github.com/kazanefu/clione/blob/main/LICENSE-APACHE
+[MIT license]: https://github.com/kazanefu/clione/blob/main/LICENSE-MIT

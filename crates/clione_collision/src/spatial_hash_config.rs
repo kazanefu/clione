@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// Invalid configuration for the spatial hash cell size.
+/// Why a spatial hash cell size was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpatialHashConfigError {
     /// The cell size must be a finite number.
@@ -20,7 +20,10 @@ impl fmt::Display for SpatialHashConfigError {
 
 impl std::error::Error for SpatialHashConfigError {}
 
-/// Resource controlling the size of spatial hash cells used in broad phase.
+/// A resource that sets the cell size of the grid used to find nearby colliders.
+///
+/// It only affects speed, not results. A cell size close to the size of a typical
+/// collider is a good start; the default is `1.0`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpatialHashConfig {
     cell_size: f32,
@@ -33,12 +36,12 @@ impl SpatialHashConfig {
         Ok(Self { cell_size })
     }
 
-    /// Returns the spatial hash cell size in world units.
+    /// Returns the cell size in world units.
     pub const fn cell_size(self) -> f32 {
         self.cell_size
     }
 
-    /// Changes the spatial hash cell size.
+    /// Sets the cell size, which must be positive and finite.
     ///
     /// On error, the existing value is retained.
     pub fn set_cell_size(&mut self, cell_size: f32) -> Result<(), SpatialHashConfigError> {

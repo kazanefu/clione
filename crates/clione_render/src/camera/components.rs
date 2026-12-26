@@ -1,21 +1,45 @@
 use clione_core::{Layer, Rect, Vec2};
 use std::collections::HashSet;
 
-/// A camera is a component that defines a view into the world.
+/// A component that shows a part of the world in a part of the output frame.
+///
+/// The entity also needs a [`Transform`](clione_core::Transform), whose translation
+/// moves the view. The default camera shows nothing because its
+/// [`target_rect`](Self::target_rect) is empty.
+///
+/// ```
+/// use clione_core::{Rect, Size, Transform, Vec2, Vec2i, World};
+/// use clione_render::Camera;
+///
+/// let view = Size::new(80, 24);
+/// let mut world = World::new();
+/// let camera = world.spawn();
+/// world.insert(
+///     camera,
+///     Camera {
+///         // Keep the camera position in the middle of the view.
+///         center: Vec2::new(40.0, 12.0),
+///         target_rect: Rect::new(Vec2i::new(0, 0), view),
+///         ..Default::default()
+///     },
+/// );
+/// world.insert(camera, Transform::default());
+/// ```
 #[derive(Debug, Clone)]
 pub struct Camera {
     /// Offset from the view's top-left corner to the camera transform's
     /// translation, in world coordinates. `(0, 0)` aligns the top-left with
     /// the camera transform.
     pub center: Vec2,
-    /// The size of the camera view and left-top corner position of the camera view in the `Frame`.
+    /// The area of the output frame this camera draws into.
+    ///
+    /// Its size is also the size of the visible part of the world.
     pub target_rect: Rect,
-    /// Layers rendered by this camera. A sprite is rendered when its layer is
-    /// in this set.
+    /// The layers shown by this camera, by default only `Layer(0)`.
     pub layer: HashSet<Layer>,
-    /// The order of the camera view. Cameras with higher order will be rendered on top of cameras with lower order.
+    /// The drawing order. Cameras with a higher order draw over others.
     pub order: i32,
-    /// Whether the camera is active. Only active cameras will be rendered.
+    /// Whether the camera draws anything.
     pub is_active: bool,
 }
 

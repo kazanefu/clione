@@ -2,20 +2,20 @@ use core::ops::Mul;
 
 use crate::math::{Mat2, Vec2};
 
-/// A 2D affine transformation represented by a 2x2 matrix and a translation vector.
+/// A 2D transformation made of a matrix followed by a translation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Affine2 {
-    /// The linear transformation part of the affine transformation.
+    /// The linear part: rotation and scale.
     pub matrix2: Mat2,
-    /// The translation part of the affine transformation.
+    /// The translation applied after the linear part.
     pub translation: Vec2,
 }
 
 impl Affine2 {
-    /// The identity affine transformation (no transformation).
+    /// The transformation that changes nothing.
     pub const IDENTITY: Self = Self::new(Mat2::IDENTITY, Vec2::ZERO);
 
-    /// Creates a new affine transformation from a 2x2 matrix and a translation vector.
+    /// Creates a transformation from its linear part and translation.
     pub const fn new(matrix2: Mat2, translation: Vec2) -> Self {
         Self {
             matrix2,
@@ -23,24 +23,22 @@ impl Affine2 {
         }
     }
 
-    /// Creates an affine transformation that represents only a translation.
+    /// Creates a pure translation.
     pub const fn from_translation(translation: Vec2) -> Self {
         Self::new(Mat2::IDENTITY, translation)
     }
 
-    /// Creates an affine transformation that represents only a rotation.
+    /// Creates a pure rotation in radians. See [`Mat2::from_angle`].
     pub fn from_rotation(angle: f32) -> Self {
         Self::new(Mat2::from_angle(angle), Vec2::ZERO)
     }
 
-    /// Creates an affine transformation that represents only a scaling.
+    /// Creates a pure scaling.
     pub const fn from_scale(scale: Vec2) -> Self {
         Self::new(Mat2::from_scale(scale), Vec2::ZERO)
     }
 
-    /// Creates an affine transform from scale, rotation and translation.
-    ///
-    /// The transformation order is scale -> rotation -> translation.
+    /// Creates a transformation that scales, then rotates, then translates.
     pub fn from_scale_rotation_translation(scale: Vec2, rotation: f32, translation: Vec2) -> Self {
         let matrix = Mat2::from_angle(rotation) * Mat2::from_scale(scale);
 
@@ -52,17 +50,17 @@ impl Affine2 {
         self.matrix2 * point + self.translation
     }
 
-    /// Transforms a vector without translation.
+    /// Transforms a direction or offset, ignoring translation.
     pub fn transform_vector(self, vector: Vec2) -> Vec2 {
         self.matrix2 * vector
     }
 
-    /// Returns the determinant of the linear transformation part of the affine transform.
+    /// Returns the determinant of the linear part.
     pub fn determinant(self) -> f32 {
         self.matrix2.determinant()
     }
 
-    /// Returns the inverse affine transform.
+    /// Returns the inverse, or `None` if the linear part is not invertible.
     pub fn inverse(self) -> Option<Self> {
         let inverse_matrix = self.matrix2.inverse()?;
 
@@ -72,7 +70,9 @@ impl Affine2 {
         ))
     }
 
-    /// Transforms a point by the inverse of the affine transform.
+    /// Transforms a point by the inverse, or returns `None` if there is none.
+    ///
+    /// To transform many points, store the result of [`Affine2::inverse`].
     pub fn inverse_transform_point(self, point: Vec2) -> Option<Vec2> {
         let inverse = self.inverse()?;
 
@@ -84,7 +84,7 @@ impl Affine2 {
         self.matrix2.is_finite() && self.translation.is_finite()
     }
 
-    /// Returns the resulting transform after applying rhs first.
+    /// Combines two transformations. The result applies `rhs` first.
     pub fn mul_affine2(self, rhs: Self) -> Self {
         Self::new(
             self.matrix2 * rhs.matrix2,

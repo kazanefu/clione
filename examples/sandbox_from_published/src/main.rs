@@ -1,3 +1,8 @@
+//! The invaders game built with the `clione` version published on crates.io.
+//!
+//! It checks that the published crates work together. Unlike `sandbox`, it tests hits
+//! itself instead of using the collision plugin. Run with `cargo run -p sandbox_from_published`.
+
 use clione::{clione_render::Camera, prelude::*};
 
 const VIEW_SIZE: Size = Size::new(80, 24);

@@ -1,11 +1,15 @@
+//! The edited image, cursor, view, and undo history.
+
 use std::path::PathBuf;
 
 use clione::prelude::*;
 
 pub(super) const HISTORY_LIMIT: usize = 100;
 pub(super) const MAX_EDIT_CELLS: usize = 65_536;
+/// Rows used by the header, file information, two instruction rows, and prompt.
 pub(super) const UI_ROWS: u16 = 5;
 
+/// The resource that holds the complete editor state.
 #[derive(Clone)]
 pub(crate) struct EditorState {
     pub(super) source: ImageSource,
@@ -13,18 +17,25 @@ pub(crate) struct EditorState {
     pub(super) cursor_x: u16,
     pub(super) cursor_y: u16,
     pub(super) mode: Mode,
+    /// The mode to return to when the command prompt closes.
     pub(super) previous_mode: Mode,
     pub(super) command: String,
+    /// The last executed command, shown when there is no status.
     pub(super) last_command: String,
     pub(super) status: String,
+    /// Whether there are unsaved changes.
     pub(super) dirty: bool,
+    /// Whether the text rows, cursor, or view must be redrawn.
     pub(super) ui_dirty: bool,
+    /// Whether the canvas sprite must be rebuilt.
     pub(super) content_dirty: bool,
     pub(super) display_width: usize,
     pub(super) frame_size: Size,
+    /// The part of the frame that shows the canvas.
     pub(super) view_size: Size,
     pub(super) camera_x: u16,
     pub(super) camera_y: u16,
+    /// Whether the next quit request discards unsaved changes.
     pub(super) quit_armed: bool,
     pub(super) show_help: bool,
     pub(super) undo: Vec<Snapshot>,
@@ -39,6 +50,7 @@ pub(super) enum Mode {
     Command,
 }
 
+/// One undo or redo step.
 #[derive(Clone)]
 pub(super) struct Snapshot {
     pub(super) source: ImageSource,
@@ -49,6 +61,8 @@ pub(super) struct Snapshot {
 }
 
 impl EditorState {
+    /// Creates the state for an image, padding or trimming the cells of a single image
+    /// to its declared size.
     pub(crate) fn new(mut source: ImageSource, path: PathBuf) -> Result<Self, String> {
         let size = source.size();
         if size.width == 0 || size.height == 0 {
@@ -98,6 +112,7 @@ impl EditorState {
         self.source.size()
     }
 
+    /// Returns the index of the cursor cell within the shown image.
     pub(super) fn current_index(&self) -> usize {
         usize::from(self.cursor_y) * usize::from(self.size().width) + usize::from(self.cursor_x)
     }
@@ -127,6 +142,9 @@ impl EditorState {
         }
     }
 
+    /// Records the current state for undo and discards the redo history.
+    ///
+    /// Call this before changing the image.
     pub(super) fn remember(&mut self) {
         if self.undo.len() == HISTORY_LIMIT {
             self.undo.remove(0);
@@ -198,6 +216,7 @@ impl EditorState {
         }
     }
 
+    /// Moves to the next cell, continuing on the next row at the end of a row.
     pub(super) fn advance_after_glyph(&mut self) {
         let size = self.size();
         if self.cursor_x + 1 < size.width {
@@ -210,6 +229,7 @@ impl EditorState {
         self.ui_dirty = true;
     }
 
+    /// Scrolls the view within the canvas without moving the cursor.
     pub(super) fn pan_camera(&mut self, delta_x: i32, delta_y: i32) {
         let old_position = (self.camera_x, self.camera_y);
         let max_x = self.size().width.saturating_sub(self.view_size.width);
@@ -221,6 +241,7 @@ impl EditorState {
         }
     }
 
+    /// Scrolls the view just far enough to show the cursor.
     pub(super) fn ensure_cursor_visible(&mut self) {
         let max_x = self.size().width.saturating_sub(self.view_size.width);
         let max_y = self.size().height.saturating_sub(self.view_size.height);
@@ -241,6 +262,7 @@ impl EditorState {
         self.camera_y = self.camera_y.min(max_y);
     }
 
+    /// Keeps the view inside the canvas after its size changed.
     pub(super) fn clamp_camera(&mut self) {
         self.camera_x = self
             .camera_x

@@ -3,20 +3,20 @@ use std::collections::HashSet;
 use clione_core::{Size, Vec2i};
 use clione_render::Image;
 
-/// A collection of unit cells used by a cell-based collider.
+/// A shape made of unit cells, for example the visible part of an image.
 ///
-/// Each coordinate identifies the top-left corner of a cell in local space.
-/// The vector preserves insertion order while the set provides quick lookup.
+/// Each coordinate identifies the top-left corner of a cell in local space. Cells
+/// do not rotate with their entity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cells {
+    /// The unique cells in insertion order.
     cells: Vec<Vec2i>,
+    /// The same cells for quick lookup.
     cell_set: HashSet<Vec2i>,
 }
 
 impl Cells {
-    /// Creates a cell collection from local cell coordinates.
-    ///
-    /// Repeated coordinates are ignored.
+    /// Creates a shape from local cell coordinates, ignoring duplicates.
     pub fn new(cells: &[Vec2i]) -> Self {
         let mut unique_cells = Vec::with_capacity(cells.len());
         let mut cell_set = HashSet::with_capacity(cells.len());
@@ -31,10 +31,10 @@ impl Cells {
         }
     }
 
-    /// Builds a collider from every non-transparent cell in an image.
+    /// Creates a shape from every non-transparent cell of an image.
     ///
-    /// Image coordinates are copied directly into local cell coordinates.
-    /// Cells beyond the image's declared dimensions are ignored.
+    /// The top-left cell of the image has coordinate `(0, 0)`. Cells beyond the
+    /// image's declared size are ignored.
     pub fn from_image(image: &Image) -> Self {
         let Size { width, height } = image.size;
         if width == 0 || height == 0 {
@@ -71,19 +71,19 @@ impl Cells {
         self.cells.is_empty()
     }
 
-    /// Checks whether a local cell coordinate is occupied.
+    /// Returns whether a cell is part of the shape.
     pub fn contains(&self, position: Vec2i) -> bool {
         self.cell_set.contains(&position)
     }
 
-    /// Adds a cell at the given local coordinate.
+    /// Adds a cell unless it already exists.
     pub fn add_cell(&mut self, position: Vec2i) {
         if self.cell_set.insert(position) {
             self.cells.push(position);
         }
     }
 
-    /// Removes a cell at the given local coordinate.
+    /// Removes a cell if it exists.
     pub fn remove_cell(&mut self, position: Vec2i) {
         if self.cell_set.remove(&position) {
             self.cells.retain(|&cell| cell != position);

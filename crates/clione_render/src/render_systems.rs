@@ -2,7 +2,11 @@ use clione_core::{GlobalTransform, OutputFrame, SystemContext, Vec2i};
 
 use crate::*;
 
-/// Clears the output frame by filling it with empty cells.
+/// Makes the whole output frame transparent.
+///
+/// # Panics
+///
+/// Panics if the [`OutputFrame`] resource does not exist.
 pub fn clear_output_frame(ctx: &mut SystemContext) {
     let output_frame = ctx
         .resource_mut::<OutputFrame>()
@@ -10,7 +14,40 @@ pub fn clear_output_frame(ctx: &mut SystemContext) {
     output_frame.clear();
 }
 
-/// Renders a sprite to the output frame.
+/// Draws all sprites of type `T` for every active camera.
+///
+/// [`DefaultRenderPlugin`] registers this for the built-in sprite types. Register it
+/// in [`RenderSpritesSet`] for your own [`RenderableSprite`] components:
+///
+/// ```
+/// use clione_core::{App, ScheduleStage, Size};
+/// use clione_render::{DefaultRenderPlugin, RenderSpritesSet, RenderableSprite, render_sprite};
+/// # use clione_core::{Cell, Layer, Vec2};
+/// # struct Tile;
+/// # impl RenderableSprite for Tile {
+/// #     fn cells(&self) -> Option<&[Cell]> { None }
+/// #     fn priority(&self) -> i32 { 0 }
+/// #     fn center(&self) -> Vec2 { Vec2::ZERO }
+/// #     fn layer(&self) -> Layer { Layer(0) }
+/// #     fn active(&self) -> bool { true }
+/// #     fn size(&self) -> Size { Size::new(0, 0) }
+/// # }
+///
+/// let mut app = App::new();
+/// app.add_plugins(DefaultRenderPlugin {
+///     output_frame_size: Size::new(80, 24),
+/// });
+/// app.add_systems_in_set(
+///     ScheduleStage::RenderPrepare,
+///     RenderSpritesSet,
+///     render_sprite::<Tile>,
+/// )
+/// .unwrap();
+/// ```
+///
+/// # Panics
+///
+/// Panics if the [`OutputFrame`] resource does not exist.
 pub fn render_sprite<T: RenderableSprite>(ctx: &mut SystemContext) {
     let sprite_query = ctx.query::<(&GlobalTransform, &T)>();
     let camera_query = ctx.query::<(&GlobalTransform, &Camera)>();

@@ -1,6 +1,4 @@
-/// A circle defined by its radius.
-///
-/// The circle is centered at the collider's local origin.
+/// A circle centered at the collider's local origin.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Circle {
     /// The radius of the circle.

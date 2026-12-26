@@ -1,76 +1,161 @@
 # Clione Engine
 
-This is a Game Engine for CLI Games. It is based on ECS (Entity Component System) and written in Rust.
+Clione is a game engine for games that run in the terminal. It is written in Rust and
+based on an ECS (Entity Component System).
+
+![A game rendered in the terminal](https://raw.githubusercontent.com/kazanefu/clione/main/docs/images/rendering_image.png)
 
 ## Features
 
-- Data-driven design
-- Modular design
-- lightweight and fast, suitable for CLI games
-- Character-based rendering system
-- Terminal input and output support
-- Cross-platform support (Windows, Linux, macOS, Android(Linux))
-- Free and open-source (MIT OR Apache-2.0)
+- **Data-driven**: game state lives in entities, components, and resources, and
+  systems process it.
+- **Modular**: every feature is a plugin that can be added, replaced, or left out.
+- **Character-based rendering**: image, text, and cell sprites with layers and
+  priorities, and multiple cameras. Only cells that changed are written to the
+  terminal, which reduces flickering.
+- **Input**: keyboard state, text input, and pasted text.
+- **Collision detection**: circles, boxes, rotating rectangles, and image-shaped
+  colliders.
+- **Audio**: music and sound effects through the separate `clione_audio` crate.
+- **Image files**: a text format, a compact binary format, and a terminal editor.
+- **Cross-platform**: Windows, Linux, macOS, and Android (Linux environment).
 
-### Data Driven
+## Getting started
 
-Based on ECS(Entity Component System) architecture.<br>
+Clione requires Rust 1.88 or later.
 
-- **High performance**: CPU Cache friendly, parallel processing, and low overhead.
-- **Low coupling**: Components are independent of each other, making it easy to add or remove components without affecting other parts of the system.
-
-```rust
-struct Player;
-
-fn system(ctx: &mut SystemContext) {
-    let player_query = ctx.query::<&Player>();
-    for (player_entity, player) in player_query.iter() {
-    }
-}
+```sh
+cargo add clione
 ```
 
-### Modular Design
+This program shows an `@` that moves with the arrow keys and quits with Q or Ctrl-C:
 
-Modular design makes it easy to add or remove features without affecting other parts of the system.
+```rust,no_run
+use clione::{clione_render::Camera, prelude::*};
 
-```rust
-struct MyPlugin;
+const VIEW_SIZE: Size = Size::new(80, 24);
 
-impl Plugin for MyPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_system(ScheduleStage::Update, my_system);
-    }
-}
+struct Player;
 
 fn main() {
     let mut app = App::new();
-    app.add_plugins(MyPlugin);
+    app.add_plugins(DefaultPlugin {
+        output_frame_size: VIEW_SIZE,
+    })
+    .add_systems(ScheduleStage::Startup, setup)
+    .add_systems(ScheduleStage::Update, move_player)
+    .add_systems(ScheduleStage::Update, quit);
+    app.run();
+}
+
+fn setup(context: &mut SystemContext) {
+    let camera = context.spawn();
+    let player = context.spawn();
+    let mut sprite = TextSprite::new("@");
+    sprite.update_cells_cache();
+
+    let commands = context.commands();
+    commands.insert(
+        camera,
+        Camera {
+            target_rect: Rect::new(Vec2i::new(0, 0), VIEW_SIZE),
+            ..Default::default()
+        },
+    );
+    commands.insert(camera, Transform::default());
+
+    commands.insert(player, Player);
+    commands.insert(player, sprite);
+    commands.insert(player, Transform::from_translation(Vec2::new(40.0, 12.0)));
+}
+
+fn move_player(context: &mut SystemContext) {
+    let input = context.resource::<KeyboardInput>().unwrap();
+    let mut direction = Vec2::ZERO;
+    for (key, step) in [
+        (Key::Left, -Vec2::X),
+        (Key::Right, Vec2::X),
+        (Key::Up, -Vec2::Y),
+        (Key::Down, Vec2::Y),
+    ] {
+        if input.just_pressed(key) {
+            direction += step;
+        }
+    }
+
+    let mut players = context.query_mut::<(&mut Transform, With<Player>)>();
+    for (_entity, (transform, _)) in players.iter_mut() {
+        transform.translate(direction);
+    }
+}
+
+fn quit(context: &mut SystemContext) {
+    let input = context.resource::<KeyboardInput>().unwrap();
+    if input.quit_requested() || input.just_pressed(Key::Char('q')) {
+        context.resource_mut::<AppExit>().unwrap().request();
+    }
 }
 ```
 
-### Character-based Rendering System
+An application must handle Ctrl-C itself, as in `quit` above, because the terminal
+delivers it as a key while the game is running.
 
-- **Sprite Rendering**: Render sprites with different layers and priorities.
-- **Camera System**: Support for multiple cameras with different viewports and layers.
-- **Ascii Art Rendering**: Render ASCII art with different colors and styles.
-- **Optimal Rendering**: 
-  - Differential rendering system that only updates the parts of the screen that have changed, reducing flickering and improving performance.
-  - Reduses control sequences and escape codes to a minimum, improving performance and reducing flickering.
-- **Customizable Rendering**: Support for custom rendering systems, allowing developers to implement their own rendering logic.
+## Adding features with plugins
 
-![](https://raw.githubusercontent.com/kazanefu/clione/main/docs/images/rendering_image.png)
+A plugin groups the systems and resources of one feature:
 
-### Terminal Input and Output Support
+```rust
+use clione::prelude::*;
 
-### Collision Detection
+struct Score(u32);
 
-`DefaultPlugin` includes collision detection, using a single thread by default. Enable the
-`parallel` feature to use parallel narrow-phase checks:
+struct ScorePlugin;
 
-```toml
-clione = { version = "0.1.14", features = ["parallel"] }
+impl Plugin for ScorePlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Score(0));
+        app.add_systems(ScheduleStage::Update, |context: &mut SystemContext| {
+            context.resource_mut::<Score>().unwrap().0 += 1;
+        });
+    }
+}
+
+let mut app = App::new();
+app.add_plugins(ScorePlugin);
+app.update();
+assert_eq!(app.world().resource::<Score>().unwrap().0, 1);
 ```
 
-### Cross-platform Support
+`DefaultPlugin` itself only adds the plugins of the engine crates. Add them
+individually to replace a part, for example to render with your own output.
 
-Support for Windows, Linux, macOS, and Android(Linux).
+## Collision detection
+
+`DefaultPlugin` includes collision detection. Its types are available through
+`clione::clione_collision`; see the
+[`clione_collision` documentation](https://docs.rs/clione_collision).
+
+The checks run on a single thread by default. Enable the `parallel` feature to
+distribute them:
+
+```toml
+[dependencies]
+clione = { version = "0.1", features = ["parallel"] }
+```
+
+## Related crates
+
+- [`clione_audio`](https://crates.io/crates/clione_audio) plays music and sound
+  effects. Add its `AudioPlugin` next to `DefaultPlugin`.
+- [`clione_aa_editor`](https://crates.io/crates/clione_aa_editor) is a terminal editor
+  for the images loaded with `load_ron` and `clione::clione_image::load_binary`.
+
+More examples are in the [repository](https://github.com/kazanefu/clione/tree/main/examples).
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0] or the [MIT license], at
+your option.
+
+[Apache License, Version 2.0]: https://github.com/kazanefu/clione/blob/main/LICENSE-APACHE
+[MIT license]: https://github.com/kazanefu/clione/blob/main/LICENSE-MIT

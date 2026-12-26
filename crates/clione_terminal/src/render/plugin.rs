@@ -4,12 +4,23 @@ use clione_core::*;
 
 use crate::TerminalRenderer;
 
-/// The set containing terminal output rendering.
+/// The set that writes the output frame to the terminal, in `Render`.
 pub struct TerminalRenderSet;
 
 impl SystemSet for TerminalRenderSet {}
 
-/// A plugin that adds terminal rendering to the app.
+/// Displays the [`OutputFrame`] on standard output.
+///
+/// Adding the plugin immediately switches to the alternate screen, hides the cursor,
+/// and disables line wrapping. The previous state is restored when the application
+/// exits, followed by a short input status report on standard error.
+///
+/// The [`OutputFrame`] resource must exist, for example from
+/// `clione_render::DefaultRenderPlugin`.
+///
+/// # Panics
+///
+/// Building the plugin or rendering panics if standard output cannot be written.
 pub struct TerminalRenderPlugin;
 
 impl Plugin for TerminalRenderPlugin {

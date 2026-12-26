@@ -1,3 +1,8 @@
+//! Measures the speed of rendering when every cell of a large frame changes.
+//!
+//! Run with `cargo run --release -p rendering_fps_test` in a terminal that can show many
+//! cells. Press Ctrl-C to quit; the average number of frames per second is then printed.
+
 use std::collections::HashSet;
 
 use clione::{clione_render::Camera, prelude::*};
@@ -5,9 +10,10 @@ use clione::{clione_render::Camera, prelude::*};
 const OUTPUT_FRAME_SIZE: Size = Size::new(2560, 1440);
 const UI_LAYER: Layer = Layer(1);
 
-/// A default plugin that adds core, rendering, collision, input, and terminal I/O plugins.
+/// A copy of `clione::DefaultPlugin`, so that single plugins can be left out when
+/// measuring.
 pub struct DefaultPlugin {
-    /// The output frame size for the default plugin.
+    /// The size of the output frame in cells.
     pub output_frame_size: Size,
 }
 
@@ -132,6 +138,7 @@ fn setup(ctx: &mut SystemContext) {
     commands.insert(background_entity, Background);
 }
 
+/// Toggles the background in every tick, forcing all cells to be redrawn.
 fn switch_background_active_state(ctx: &mut SystemContext) {
     let mut query = ctx.query_mut::<(&mut CellsSprite, With<Background>)>();
     for (_, (s, _)) in query.iter_mut() {

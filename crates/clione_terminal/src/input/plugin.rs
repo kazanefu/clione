@@ -7,23 +7,30 @@ use std::sync::{
 
 use super::TerminalInput;
 
+/// Set by the process-wide signal handler and consumed by the polling system.
 static CTRL_C_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// The handler can only be installed once per process.
 static CTRL_C_HANDLER: OnceLock<Result<(), String>> = OnceLock::new();
 
-/// The set containing terminal input polling.
+/// The set that polls terminal input, in `PreInput`.
 pub struct TerminalInputSet;
 
-/// The set containing setup of terminal input capabilities.
+/// The set that enables the input mode and detects terminal features, in `Startup`.
 pub struct TerminalInputSetupSet;
 
 impl SystemSet for TerminalInputSet {}
 impl SystemSet for TerminalInputSetupSet {}
 
-/// A plugin that reads terminal input and publishes [`InputEvent`] messages.
+/// Reads terminal input and sends it as [`InputEvent`] messages.
 ///
-/// The plugin applies the selected input mode on its first `PreInput` run
-/// (`Raw` by default). `InputMode::Line` restores canonical mode, but line
-/// collection is not yet implemented.
+/// The input mode is taken from [`InputSettings`]: [`InputMode::Raw`] by default,
+/// applied during `Startup` and checked again in every `PreInput` stage.
+/// [`InputMode::Line`] restores the ordinary terminal mode, but reading lines is not
+/// implemented yet.
+///
+/// Ctrl-C sends [`InputEvent::Quit`]. If it arrives as a process signal instead of a
+/// key, the plugin also requests [`AppExit`](clione_core::AppExit). A failure to read
+/// input requests an exit as well; see [`TerminalInput::last_error`].
 pub struct TerminalInputPlugin;
 
 impl Plugin for TerminalInputPlugin {
@@ -130,6 +137,7 @@ fn set_terminal_capabilities(ctx: &mut SystemContext) {
     }
 }
 
+/// Windows always reports releases. Elsewhere it depends on the keyboard protocol.
 fn key_release_support() -> KeyCodeSupport {
     if cfg!(windows) {
         KeyCodeSupport::Supported

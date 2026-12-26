@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-/// Real elapsed time for the current application update.
+/// Real elapsed time, unaffected by pausing or time scaling.
 #[derive(Debug, Clone, Copy)]
 pub struct Time {
     delta: Duration,
@@ -38,7 +38,9 @@ impl Default for Time {
     }
 }
 
-/// Scaled and optionally paused time used by gameplay systems.
+/// Game time that can be scaled and paused.
+///
+/// It also drives [`FixedTime`], so pausing it stops `FixedUpdate` systems.
 #[derive(Debug, Clone, Copy)]
 pub struct VirtualTime {
     delta: Duration,
@@ -68,7 +70,7 @@ impl VirtualTime {
         self.elapsed
     }
 
-    /// Sets the time scale. Values below zero are treated as zero.
+    /// Sets the time scale from the next tick on. Values below zero are treated as zero.
     pub fn set_speed(&mut self, speed: f32) {
         self.speed = speed.max(0.0);
     }
@@ -78,7 +80,7 @@ impl VirtualTime {
         self.speed
     }
 
-    /// Pauses or resumes virtual time.
+    /// Pauses or resumes virtual time from the next tick on.
     pub const fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
     }
@@ -104,7 +106,10 @@ impl Default for VirtualTime {
     }
 }
 
-/// Fixed timestep configuration and accumulated time.
+/// The timestep of the `FixedUpdate` stage and the time not yet simulated.
+///
+/// The default timestep is 16 milliseconds. A tick runs `FixedUpdate` as many times
+/// as needed to catch up with [`VirtualTime`], without an upper limit.
 #[derive(Debug, Clone, Copy)]
 pub struct FixedTime {
     step: Duration,
@@ -113,7 +118,7 @@ pub struct FixedTime {
 }
 
 impl FixedTime {
-    /// Creates a fixed clock with the supplied timestep.
+    /// Creates a fixed clock with the supplied timestep, which must not be zero.
     pub const fn new(step: Duration) -> Self {
         Self {
             step,
@@ -127,7 +132,7 @@ impl FixedTime {
         self.step
     }
 
-    /// Changes the fixed timestep.
+    /// Changes the fixed timestep. Zero is replaced by one nanosecond.
     pub fn set_step(&mut self, step: Duration) {
         self.step = step.max(Duration::from_nanos(1));
     }
@@ -141,6 +146,7 @@ impl FixedTime {
         self.accumulator += delta;
     }
 
+    /// Takes one timestep from the accumulated time, if there is enough.
     pub(crate) fn consume_step(&mut self) -> bool {
         if self.accumulator < self.step {
             return false;

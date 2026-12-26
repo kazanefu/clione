@@ -1,4 +1,8 @@
 /// A generational handle to an entity in a [`World`](crate::World).
+///
+/// Handles are small and can be stored in components. When an entity is despawned,
+/// its slot may be reused with a different generation, so old handles never refer
+/// to the new entity.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Entity {
     pub(crate) index: u32,
@@ -6,7 +10,7 @@ pub struct Entity {
 }
 
 impl Entity {
-    /// Returns the stable slot index of this entity.
+    /// Returns the slot index, which may be reused after the entity is despawned.
     pub fn index(self) -> u32 {
         self.index
     }

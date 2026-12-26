@@ -11,20 +11,30 @@ type Transition = Option<Box<dyn Any + Send + Sync>>;
 type TransitionConsumer = Box<dyn Fn(&mut World) -> Option<Transition> + Send + Sync>;
 type PreviousStateMatcher = Box<dyn Fn(&dyn Any) -> bool + Send + Sync>;
 
-/// Registers systems that run when a state is entered.
+/// A target for systems that run when [`State<S>`](State) changes to this value.
+///
+/// They run at the start of the next tick, after [`OnExit`] systems.
 pub struct OnEnter<S>(pub S);
 
-/// Registers systems that run when a state is exited.
+/// A target for systems that run when [`State<S>`](State) changes away from this value.
+///
+/// They run at the start of the next tick, before [`OnEnter`] systems. The state
+/// already has its new value at that point.
 pub struct OnExit<S>(pub S);
 
-/// Registers systems that run when at least one event of `E` exists.
+/// A target for systems that run at the end of a tick in which messages of type `E`
+/// are retained.
+///
+/// [`Messages`](crate::Messages) retains a message until the end of the following
+/// tick, so the systems run in both ticks. Use a message reader to handle each
+/// message only once.
 pub struct OnEvent<E>(std::marker::PhantomData<E>);
 
-/// Alias for an event condition using Bevy's message terminology.
+/// The preferred name of [`OnEvent`].
 pub type OnMessage<E> = OnEvent<E>;
 
 impl<E> OnEvent<E> {
-    /// Creates an event lifecycle target.
+    /// Creates a target for messages of type `E`.
     pub const fn new() -> Self {
         Self(std::marker::PhantomData)
     }
@@ -36,7 +46,10 @@ impl<E> Default for OnEvent<E> {
     }
 }
 
-/// Type-erased target used by [`Schedule::add_systems`].
+/// The type-erased form of a target accepted by [`Schedule::add_systems`].
+///
+/// Use [`ScheduleStage`], [`OnEnter`], [`OnExit`], or [`OnMessage`] instead of
+/// creating this directly.
 pub enum ScheduleTarget {
     /// A regular execution stage.
     Stage(ScheduleStage),
@@ -64,6 +77,8 @@ pub enum ScheduleTarget {
 }
 
 /// A system that obtains its data through [`SystemContext`].
+///
+/// Implemented for functions and closures that take `&mut SystemContext`.
 pub trait ParamSystem {
     /// Executes the parameter system.
     fn run(&mut self, world: &mut World);
@@ -91,9 +106,14 @@ where
     }
 }
 
+/// Marks an [`IntoSystem`] conversion of a system that takes `&mut World`.
 pub struct Direct;
+/// Marks an [`IntoSystem`] conversion of a system that takes a [`SystemContext`].
 pub struct WithContext;
 
+/// Converts functions of either supported signature into a [`System`].
+///
+/// `M` only keeps the two implementations apart and is always inferred.
 pub trait IntoSystem<M> {
     type System: System;
     fn into_system(self) -> Self::System;
@@ -115,7 +135,7 @@ impl<F: ParamSystem> IntoSystem<WithContext> for F {
 
 /// A target accepted by [`Schedule::add_systems`].
 pub trait IntoScheduleTarget {
-    /// Converts the public target into an internal schedule target.
+    /// Converts the target into its type-erased form.
     fn into_schedule_target(self) -> ScheduleTarget;
 }
 
@@ -182,7 +202,9 @@ where
     }
 }
 
-/// A mutable system that runs against the ECS world.
+/// A system with exclusive access to the world.
+///
+/// Implemented for functions and closures that take `&mut World`.
 pub trait System {
     /// Executes the system against a mutable world.
     fn run(&mut self, world: &mut World);
@@ -203,6 +225,7 @@ where
     }
 }
 
+/// Runs a [`ParamSystem`] as a [`System`].
 pub struct ParamSystemAdapter<F> {
     system: F,
 }
@@ -220,7 +243,9 @@ where
     }
 }
 
-/// A system that only observes the world and can run in parallel.
+/// A system that only observes the world, so several can run concurrently.
+///
+/// Implemented for thread-safe functions and closures that take `&World`.
 pub trait ReadOnlySystem: Send + Sync {
     /// Executes the system while observing an immutable world.
     fn run(&self, world: &World);
@@ -235,7 +260,9 @@ where
     }
 }
 
-/// Stable handle for a mutable system in a schedule.
+/// A handle for a system registered in a schedule.
+///
+/// It is only meaningful for the schedule that returned it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct SystemId(usize);
 
@@ -261,27 +288,34 @@ pub struct SystemId(usize);
 /// ```
 pub trait SystemSet: Send + Sync + 'static {}
 
-/// The fixed execution phases of a game tick.
+/// The execution phases of a game tick.
+///
+/// Stages run in declaration order, with two exceptions: `Startup` runs only once,
+/// and `FixedUpdate` runs before `PreInput`. See [`App`](crate::App) for the whole
+/// tick.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
 pub enum ScheduleStage {
     /// Runs once before the first game tick.
     Startup = 0,
-    /// Runs before input translation.
+    /// Collects raw input and resets per-tick input state.
     PreInput = 1,
-    /// Processes input and maps it to game state.
+    /// Turns collected input into input state.
     Input = 2,
-    /// Runs before the update phase.
+    /// Runs before the update stage. Transforms are propagated here.
     PreUpdate = 3,
-    /// Runs simulation and game rules.
+    /// Runs game logic. This is the default place for game systems.
     Update = 4,
-    /// Runs zero or more times per frame at a fixed timestep.
+    /// Runs zero or more times per tick with a constant timestep.
+    ///
+    /// It runs before `PreInput`, so it sees the input of the previous tick.
+    /// [`FixedTime`](crate::FixedTime) sets the timestep.
     FixedUpdate = 5,
-    /// Applies cleanup and deferred structural changes.
+    /// Reacts to the results of the update stage. Collisions are detected here.
     PostUpdate = 6,
-    /// Builds render data from the world.
+    /// Draws the world into the output frame.
     RenderPrepare = 7,
-    /// Emits render data to the terminal.
+    /// Writes the output frame to the terminal.
     Render = 8,
 }
 
@@ -302,12 +336,12 @@ impl fmt::Display for ScheduleStage {
     }
 }
 
-/// Errors returned while building a schedule dependency graph.
+/// Errors returned while registering or ordering systems.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ScheduleError {
     /// A dependency refers to a system that is not in this schedule.
     UnknownSystem,
-    /// A dependency would create a cycle.
+    /// A dependency already exists or would create a cycle.
     Cycle,
     /// A dependency points from a later stage to an earlier stage.
     InvalidStageOrder,
@@ -347,7 +381,11 @@ struct OnEventNode {
     system: Box<dyn System>,
 }
 
-/// An ordered collection of ECS systems.
+/// An ordered collection of systems.
+///
+/// Within a stage, systems run in registration order unless dependencies require
+/// otherwise. Most applications use the equivalent methods of
+/// [`App`](crate::App).
 #[derive(Default)]
 pub struct Schedule {
     systems: Vec<SystemNode>,
@@ -368,7 +406,9 @@ impl Schedule {
         Self::default()
     }
 
-    /// Adds a mutable system and returns its handle.
+    /// Adds a system that takes `&mut World` and returns its identifier.
+    ///
+    /// Fails if the same function is already registered in a stage.
     pub fn add_system<S>(
         &mut self,
         stage: ScheduleStage,
@@ -382,10 +422,11 @@ impl Schedule {
         Ok(id)
     }
 
-    /// Adds a system to a stage and tags it with a type-identified system set.
+    /// Adds a system to a stage and tags it with a system set.
     ///
     /// The set does not own or execute the system; it only participates in
-    /// ordering constraints added with [`Schedule::add_set_dependency`].
+    /// ordering constraints added with [`Schedule::add_set_dependency`]. Fails if
+    /// the function is already registered or the constraints cannot be met.
     pub fn add_systems_in_set<S, F, M>(
         &mut self,
         stage: ScheduleStage,
@@ -408,7 +449,7 @@ impl Schedule {
         Ok(id)
     }
 
-    /// Adds a read-only system for execution by `run_parallel`.
+    /// Adds a read-only system, which only runs in [`Schedule::run_parallel`].
     pub fn add_read_only_system<S>(&mut self, stage: ScheduleStage, system: S)
     where
         S: ReadOnlySystem + 'static,
@@ -419,7 +460,11 @@ impl Schedule {
         });
     }
 
-    /// Adds a system to a stage or state lifecycle target.
+    /// Adds a system to a stage or lifecycle target.
+    ///
+    /// Accepts systems that take `&mut World` or `&mut SystemContext`. Fails if
+    /// the function is already registered in a stage; lifecycle targets do not
+    /// check for duplicates.
     pub fn add_systems<T, F, M>(&mut self, target: T, system: F) -> Result<(), ScheduleError>
     where
         T: IntoScheduleTarget,
@@ -459,6 +504,9 @@ impl Schedule {
     }
 
     /// Adds a system that receives a [`SystemContext`].
+    ///
+    /// Does not check for duplicates, and the system is not found by
+    /// [`Schedule::id`].
     pub fn add_param_system<F>(&mut self, stage: ScheduleStage, system: F) -> SystemId
     where
         F: ParamSystem + 'static,
@@ -474,7 +522,7 @@ impl Schedule {
         id
     }
 
-    /// Adds a system that runs when the typed state enters `state`.
+    /// Adds a system that runs when the state changes to `state`.
     pub fn add_on_enter<S, F>(&mut self, state: S, system: F)
     where
         S: PartialEq + Clone + Send + Sync + 'static,
@@ -485,7 +533,7 @@ impl Schedule {
         );
     }
 
-    /// Adds a system that runs when the typed state exits `state`.
+    /// Adds a system that runs when the state changes away from `state`.
     pub fn add_on_exit<S, F>(&mut self, state: S, system: F)
     where
         S: PartialEq + Clone + Send + Sync + 'static,
@@ -497,6 +545,9 @@ impl Schedule {
     }
 
     /// Makes `before` run before `after`.
+    ///
+    /// Fails when either system is unknown, when `before` belongs to a later
+    /// stage, or when the dependency is a duplicate or would create a cycle.
     pub fn add_dependency(
         &mut self,
         before: SystemId,
@@ -554,7 +605,9 @@ impl Schedule {
         Ok(())
     }
 
-    /// Runs one stage in dependency order.
+    /// Runs the systems of one stage, except read-only ones, in dependency order.
+    ///
+    /// Deferred commands are applied after each system.
     pub fn run_stage(&mut self, stage: ScheduleStage, world: &mut World) {
         let _order = self
             .update_execution_order(stage)
@@ -565,12 +618,12 @@ impl Schedule {
         }
     }
 
-    /// Runs one fixed-update stage.
+    /// Runs the `FixedUpdate` stage once.
     pub fn run_fixed_update(&mut self, world: &mut World) {
         self.run_stage(ScheduleStage::FixedUpdate, world);
     }
 
-    /// Runs systems whose event type has pending events.
+    /// Runs the [`OnEvent`] systems whose message type has retained messages.
     pub fn run_on_event(&mut self, world: &mut World) {
         let mut systems = std::mem::take(&mut self.on_event_systems);
         let matching: Vec<_> = (0..systems.len())
@@ -584,7 +637,7 @@ impl Schedule {
         self.on_event_systems = systems;
     }
 
-    /// Runs startup systems once. Repeated calls are no-ops.
+    /// Runs the `Startup` stage once. Repeated calls are no-ops.
     pub fn run_startup(&mut self, world: &mut World) {
         if self.startup_ran {
             return;
@@ -593,10 +646,8 @@ impl Schedule {
         self.startup_ran = true;
     }
 
-    /// Runs all systems registered for state enter and exit transitions.
-    ///
-    /// Each state type is checked once, so callers do not need to name every
-    /// registered `State<S>` in the game loop.
+    /// Runs the [`OnExit`] and then the [`OnEnter`] systems of pending state
+    /// transitions.
     pub fn run_on_enter(&mut self, world: &mut World) {
         let systems = &self.on_enter_systems;
         let mut transitions = HashMap::new();
@@ -640,15 +691,18 @@ impl Schedule {
         self.on_enter_systems = systems;
     }
 
-    /// Runs mutable systems in each regular tick stage, serially.
+    /// Runs every stage of a tick except `Startup` and `FixedUpdate`.
+    ///
+    /// State transitions, [`OnEvent`] systems, and read-only systems are not run.
     pub fn run(&mut self, world: &mut World) {
         for stage in ScheduleStage::TICK {
             self.run_stage(stage, world);
         }
     }
 
-    /// Runs mutable systems serially and read-only systems concurrently in each
-    /// regular tick stage.
+    /// Like [`Schedule::run`], but also runs the read-only systems.
+    ///
+    /// In each stage, the read-only systems run concurrently after the others.
     pub fn run_parallel(&mut self, world: &mut World) {
         for stage in ScheduleStage::TICK {
             self.run_stage(stage, world);
@@ -667,6 +721,7 @@ impl Schedule {
         }
     }
 
+    /// Recomputes the cached order of one stage if it is outdated.
     fn update_execution_order<'a>(
         &'a mut self,
         stage: ScheduleStage,
@@ -712,10 +767,12 @@ impl Schedule {
         Ok(&self.execution_order_cache[stage_index])
     }
 
+    /// Invalidates the cached execution order of every stage.
     fn mark_order_dirty(&mut self) {
         self.dirty_stages.fill(true);
     }
 
+    /// Checks that set and system dependencies can be satisfied in every stage.
     fn validate_ordering(&mut self) -> Result<(), ScheduleError> {
         let mut sets = Vec::new();
         for (before, after) in &self.set_dependencies {
@@ -788,8 +845,10 @@ impl Schedule {
         Ok(id)
     }
 
-    /// Returns the stable identifier of a system registered with [`Schedule::add_system`]
-    /// or [`Schedule::add_systems`].
+    /// Returns the identifier of a system by its function.
+    ///
+    /// Finds systems added with [`Schedule::add_system`],
+    /// [`Schedule::add_systems`], or [`Schedule::add_systems_in_set`].
     pub fn id<F, M>(&self, _: F) -> Result<SystemId, ScheduleError>
     where
         F: IntoSystem<M> + 'static,
@@ -797,6 +856,7 @@ impl Schedule {
     {
         self.id_from_type::<F, _>()
     }
+
     fn id_from_type<F: IntoSystem<M> + 'static, M: 'static>(
         &self,
     ) -> Result<SystemId, ScheduleError> {
@@ -820,6 +880,7 @@ impl ScheduleStage {
         Self::Render,
     ];
 
+    /// The stages run by [`Schedule::run`]. The others are run separately.
     const TICK: [Self; 7] = [
         Self::PreInput,
         Self::Input,

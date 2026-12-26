@@ -12,11 +12,40 @@ enum AccessKey {
     Resource(TypeId),
 }
 
-/// A collection of system parameters borrowed from a world.
+/// Gives a system access to queries, resources, messages, and commands.
 ///
-/// The context allows multiple queries and resources to coexist without
-/// holding overlapping Rust borrows of `World`. Access conflicts are checked
-/// once when a parameter is requested.
+/// Several queries and resources can be used at the same time. Rust cannot check
+/// these borrows, so the context records every requested component and resource type
+/// and panics when two requests conflict:
+///
+/// - [`query_mut`](Self::query_mut) claims all components it names exclusively,
+///   including those it only reads. Merge such accesses into one query.
+/// - [`resource_mut`](Self::resource_mut) and
+///   [`message_writer`](Self::message_writer) claim their type exclusively, so
+///   request them once and reuse the result.
+/// - [`query`](Self::query), [`resource`](Self::resource), and
+///   [`message_reader`](Self::message_reader) can share a type with each other.
+///
+/// Accesses stay recorded until the system returns, even if the query is dropped.
+///
+/// ```
+/// use clione_core::{App, ScheduleStage, SystemContext, Time};
+///
+/// struct Age(f32);
+///
+/// let mut app = App::new();
+/// app.add_systems(ScheduleStage::Update, |context: &mut SystemContext| {
+///     let delta = context.resource::<Time>().unwrap().delta().as_secs_f32();
+///     let mut ages = context.query_mut::<&mut Age>();
+///     for (entity, age) in ages.iter_mut() {
+///         age.0 += delta;
+///         if age.0 > 1.0 {
+///             context.commands().despawn(entity);
+///         }
+///     }
+/// });
+/// app.update();
+/// ```
 pub struct SystemContext<'world> {
     world: *mut World,
     system_id: Option<usize>,
@@ -34,7 +63,11 @@ impl<'world> SystemContext<'world> {
         }
     }
 
-    /// Creates a mutable or immutable component query.
+    /// Creates a read-only component query.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a component is already claimed by [`Self::query_mut`].
     pub fn query<Q>(&mut self) -> Query<'world, Q>
     where
         Q: QuerySpec<'world>,
@@ -46,6 +79,11 @@ impl<'world> SystemContext<'world> {
     }
 
     /// Creates a query that may mutably access its components.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any of its components was already requested by this system or
+    /// appears twice in the query.
     pub fn query_mut<Q>(&mut self) -> QueryMut<'world, Q>
     where
         Q: QueryMutSpec<'world>,
@@ -56,7 +94,11 @@ impl<'world> SystemContext<'world> {
         QueryMut::from_raw(self.world, entities)
     }
 
-    /// Returns an immutable resource reference.
+    /// Returns a resource, or `None` if it does not exist.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the resource was already requested mutably by this system.
     pub fn resource<T: Send + Sync + 'static>(&mut self) -> Option<&'world T> {
         self.register_resources(vec![TypeId::of::<T>()], false);
         unsafe {
@@ -66,7 +108,11 @@ impl<'world> SystemContext<'world> {
         }
     }
 
-    /// Returns a mutable resource reference.
+    /// Returns a mutable resource, or `None` if it does not exist.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the resource was already requested by this system.
     pub fn resource_mut<T: Send + Sync + 'static>(&mut self) -> Option<&'world mut T> {
         self.register_resources(vec![TypeId::of::<T>()], true);
         unsafe {
@@ -76,7 +122,14 @@ impl<'world> SystemContext<'world> {
         }
     }
 
-    /// Returns a reader for messages that have already been registered.
+    /// Returns a reader for the messages this system has not seen yet.
+    ///
+    /// Returns `None` if the message type is not registered, or if the context
+    /// was created with [`World::system_context`] instead of by a schedule.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a writer for the same type was already requested by this system.
     pub fn message_reader<T: Send + Sync + 'static>(&mut self) -> Option<MessageReader<'world, T>> {
         self.register_resources(vec![TypeId::of::<Messages<T>>()], false);
         unsafe {
@@ -91,6 +144,11 @@ impl<'world> SystemContext<'world> {
     }
 
     /// Returns a writer for a message queue, registering it when necessary.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a reader or writer for the same type was already requested by
+    /// this system.
     pub fn message_writer<T: Send + Sync + 'static>(&mut self) -> MessageWriter<'world, T> {
         self.register_resources(vec![TypeId::of::<Messages<T>>()], true);
         unsafe {
@@ -104,12 +162,28 @@ impl<'world> SystemContext<'world> {
         }
     }
 
-    /// Returns the world's deferred command buffer.
+    /// Returns the deferred command buffer.
+    ///
+    /// The commands are applied after this system finishes.
     pub fn commands(&mut self) -> &'world mut Commands {
         unsafe { &mut *(*self.world).commands_raw() }
     }
 
-    /// Reserves an entity through the deferred command buffer.
+    /// Reserves an entity that becomes alive when the commands are applied.
+    ///
+    /// Add its components with [`Self::commands`]:
+    ///
+    /// ```
+    /// use clione_core::{App, ScheduleStage, SystemContext, Transform};
+    ///
+    /// let mut app = App::new();
+    /// app.add_systems(ScheduleStage::Startup, |context: &mut SystemContext| {
+    ///     let entity = context.spawn();
+    ///     context.commands().insert(entity, Transform::default());
+    /// });
+    /// app.update();
+    /// assert_eq!(app.world().entities_with::<Transform>().len(), 1);
+    /// ```
     pub fn spawn(&mut self) -> Entity {
         unsafe { (&mut *self.world).spawn_deferred() }
     }
@@ -122,6 +196,7 @@ impl<'world> SystemContext<'world> {
         self.register(types.into_iter().map(AccessKey::Resource), mutable);
     }
 
+    /// Records accesses, panicking when one conflicts with an earlier access.
     fn register(&mut self, types: impl Iterator<Item = AccessKey>, mutable: bool) {
         for type_id in types {
             if let Some((_, previously_mutable)) =

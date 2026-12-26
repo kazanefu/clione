@@ -1,3 +1,9 @@
+//! A small invaders game that shows sprites, input, collision detection, and system
+//! ordering.
+//!
+//! Run with `cargo run -p sandbox`, and add `--features parallel` for parallel
+//! collision checks. Move with A/D or the arrow keys, fire with Space, quit with Q.
+
 use clione::{clione_render::Camera, from_ron, prelude::*};
 #[cfg(feature = "parallel")]
 use clione_collision::ParallelCollisionConfig;
@@ -14,8 +20,11 @@ const FIRE_COOLDOWN_SECONDS: f32 = 0.22;
 const ENEMY_FIRE_SECONDS: f32 = 1.15;
 const MAX_ACTIVE_BULLETS: usize = 128;
 
+/// Moves entities and updates the game state.
 struct SimulationSet;
+/// Updates the text row, after the simulation.
 struct HudSet;
+/// Reacts to collisions, after they were detected.
 struct HitResolutionSet;
 impl SystemSet for SimulationSet {}
 impl SystemSet for HudSet {}
@@ -52,8 +61,10 @@ enum Outcome {
 struct GameState {
     score: u32,
     enemy_direction: f32,
+    /// Horizontal distance of the formation from its start position.
     enemy_offset: f32,
     enemy_fire_accumulator: f32,
+    /// Selects the invader that fires next.
     enemy_shot_cursor: usize,
     fps_elapsed: f32,
     fps_frames: u32,
@@ -202,6 +213,7 @@ impl Plugin for InvadersPlugin {
 
         app.insert_resource(GameState::default())
             .insert_resource(bullet_images);
+        // Always check in parallel, even with only a few candidates.
         #[cfg(feature = "parallel")]
         app.world_mut()
             .resource_mut::<ParallelCollisionConfig>()
@@ -442,6 +454,7 @@ fn move_bullets(context: &mut SystemContext) {
             let direction = if bullet.player_owned { -1.0 } else { 1.0 };
             transform.translation.y += direction * BULLET_SPEED * delta;
             let current_y = transform.translation.y;
+            // Cover the whole path of this tick so that fast bullets cannot skip a target.
             collider.shape = ColliderShape::Aabb(Aabb::new(
                 Vec2::new(0.0, previous_y.min(current_y) - current_y),
                 Vec2::new(1.0, previous_y.max(current_y) - current_y + 1.0),

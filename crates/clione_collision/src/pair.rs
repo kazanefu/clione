@@ -2,10 +2,10 @@ use clione_core::Entity;
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
-/// A canonical pair of distinct entities involved in a collision.
+/// Two distinct entities involved in a collision, regardless of their order.
 ///
-/// Use [`CollisionPair::new`] to ensure `(a, b)` and `(b, a)` have identical
-/// identity and hashing.
+/// Pairs created from `(a, b)` and `(b, a)` are equal. Which entity ends up in
+/// which field says nothing about its role in the collision, so check both.
 #[derive(Debug, Clone, Copy)]
 pub struct CollisionPair {
     /// The first entity in the collision pair.

@@ -5,10 +5,17 @@ use crate::{
     state::CollisionState,
 };
 
-/// Adds collision detection, persistent collision state, and collision messages.
+/// Detects collisions between all entities that have a [`Collider`].
+///
+/// It installs [`CollisionState`], [`SpatialHashConfig`], and
+/// [`ParallelCollisionConfig`], keeping existing configuration, and registers the
+/// [`CollisionEvent`] and [`CollisionError`] messages.
+///
+/// Detection runs in `PostUpdate`. Systems that read the events in the same tick must
+/// run after [`CollisionSet`]; systems in `Update` see them in the next tick.
 pub struct CollisionPlugin;
 
-/// The system set containing collision broad- and narrow-phase detection.
+/// The system set that detects collisions, in `PostUpdate`.
 pub struct CollisionSet;
 
 impl SystemSet for CollisionSet {}

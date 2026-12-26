@@ -1,4 +1,4 @@
-/// A buffer of messages with a starting message index.
+/// The messages of one tick and the absolute index of the first one.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct MessageBuffer<T> {
     items: Vec<T>,
@@ -21,7 +21,13 @@ impl<T> MessageBuffer<T> {
     }
 }
 
-/// A tick-oriented queue of messages of one type.
+/// A queue of messages of one type.
+///
+/// Messages are kept until the end of the tick after the one in which they were
+/// written. This gives every system a chance to read them, regardless of the order
+/// in which writers and readers run. Each system that uses
+/// [`SystemContext::message_reader`](crate::SystemContext::message_reader) sees
+/// every message once.
 #[derive(Debug)]
 pub struct Messages<T> {
     buffers: [MessageBuffer<T>; 2],
@@ -46,7 +52,9 @@ impl<T> Messages<T> {
         self.message_count += 1;
     }
 
-    /// Advances the message queue to the next tick, clearing messages from two ticks ago.
+    /// Advances the queue to the next tick, discarding messages from the tick before.
+    ///
+    /// [`App`](crate::App) calls this at the end of every tick.
     pub fn update(&mut self) {
         self.current = 1 - self.current;
 
@@ -55,12 +63,12 @@ impl<T> Messages<T> {
         buffer.start_count = self.message_count;
     }
 
-    /// Appends a message using the legacy event terminology.
+    /// Appends a message. Legacy name of [`Messages::write`].
     pub fn send(&mut self, message: T) {
         self.write(message);
     }
 
-    /// Iterates over queued messages from a specific buffer without consuming them.
+    /// Iterates over the part of one buffer inside an absolute index range.
     fn iter_from(&self, index: usize, start: usize, end: usize) -> impl Iterator<Item = &T> {
         let buffer = &self.buffers[index];
 
@@ -75,15 +83,15 @@ impl<T> Messages<T> {
         buffer.items[start_index..end_index].iter()
     }
 
-    /// Iterates over all currently retained messages without consuming them.
+    /// Iterates over all retained messages, oldest first, without consuming them.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.iter_from_range(0, self.message_count)
     }
 
-    /// Iterates over retained messages within the specified message index range.
+    /// Iterates over retained messages within an absolute index range.
     ///
-    /// The range is half-open (`start..end`). Messages that are no longer
-    /// retained in the queue are not returned.
+    /// Indices count all messages ever written to the queue. The range is
+    /// half-open (`start..end`). Messages that are no longer retained are skipped.
     pub fn iter_from_range(&self, start: usize, end: usize) -> impl Iterator<Item = &T> {
         let current = self.current;
         let previous = 1 - current;
@@ -114,7 +122,7 @@ impl<T> Messages<T> {
         previous_items.drain(..).chain(current_items.drain(..))
     }
 
-    /// Removes all queued messages.
+    /// Removes all retained messages.
     pub fn clear(&mut self) {
         for buffer in &mut self.buffers {
             buffer.clear(self.message_count);
@@ -122,10 +130,14 @@ impl<T> Messages<T> {
     }
 }
 
-/// Legacy name retained for compatibility.
+/// Legacy name of [`Messages`], retained for compatibility.
 pub type Events<T> = Messages<T>;
 
-/// Tracks an independent read position in a message queue.
+/// Reads the messages that a system has not seen yet.
+///
+/// Obtained from [`SystemContext::message_reader`](crate::SystemContext::message_reader).
+/// The read position is stored per system and message type, so readers in different
+/// systems are independent.
 #[derive(Debug)]
 pub struct MessageReader<'a, T> {
     messages: &'a Messages<T>,
@@ -137,9 +149,9 @@ impl<'a, T> MessageReader<'a, T> {
         Self { messages, cursor }
     }
 
-    /// Reads messages written since the previous read, advancing the reader's cursor.
+    /// Returns the messages written since this system last read them, oldest first.
     ///
-    /// Messages that are no longer retained in the queue cannot be read.
+    /// All of them count as read, even if the iterator is dropped early.
     pub fn read(&mut self) -> impl Iterator<Item = &'a T> {
         let start = *self.cursor;
         let end = self.messages.message_count;
@@ -148,7 +160,9 @@ impl<'a, T> MessageReader<'a, T> {
     }
 }
 
-/// A writer for a typed message queue.
+/// Writes messages of one type.
+///
+/// Obtained from [`SystemContext::message_writer`](crate::SystemContext::message_writer).
 pub struct MessageWriter<'a, T> {
     messages: &'a mut Messages<T>,
 }

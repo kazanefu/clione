@@ -4,12 +4,12 @@ use crate::{
     AudioFinished, AudioOutput, AudioPlayer, AudioSettings, AudioSource, FinishAction, PlaySound,
 };
 
-/// Systems that start, update, and stop sounds during `PostUpdate`.
+/// Systems that start, update, and stop sounds, in `PostUpdate`.
 pub struct AudioSet;
 
 impl SystemSet for AudioSet {}
 
-/// A plugin that provides audio handling capabilities for the Clione game engine.
+/// Plays the sounds of [`AudioPlayer`] components and [`PlaySound`] messages.
 ///
 /// It installs [`AudioOutput`], [`AudioSettings`], and an
 /// `Assets<&'static str, AudioSource>` collection, keeping any that already

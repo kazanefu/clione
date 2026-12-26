@@ -2,16 +2,29 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
-/// A collection of assets that can be shared across systems and resources.
+/// A keyed collection of shared assets, usually stored as a resource.
+///
+/// ```
+/// use clione_core::Assets;
+///
+/// let mut assets = Assets::new();
+/// assets.insert("greeting", String::from("hello"));
+///
+/// let handle = assets.get(&"greeting").unwrap();
+/// assert_eq!(handle.asset.as_str(), "hello");
+/// ```
 pub struct Assets<K: Hash + Eq, T> {
-    /// The underlying storage for the assets, using a `HashMap` to associate keys with shared references to the assets.
+    /// The shared assets by key.
     pub assets: HashMap<K, Arc<T>>,
 }
 
-/// A handle to an asset that can be shared across systems and resources.
+/// A shared reference to an asset.
+///
+/// Cloning is cheap. The asset stays alive as long as a handle exists, even
+/// after it was removed from or replaced in its [`Assets`] collection.
 #[derive(Debug, Default)]
 pub struct Handle<T> {
-    /// The shared reference to the asset, wrapped in an `Arc` for thread-safe reference counting.
+    /// The shared asset.
     pub asset: Arc<T>,
 }
 
@@ -27,26 +40,28 @@ impl<K, T> Assets<K, T>
 where
     K: Hash + Eq,
 {
-    /// Creates a new `Assets` collection.
+    /// Creates an empty collection.
     pub fn new() -> Self {
         Self {
             assets: HashMap::new(),
         }
     }
 
-    /// Inserts an asset into the collection, associating it with the given key.
+    /// Inserts an asset, replacing any asset with the same key.
+    ///
+    /// Existing handles keep referring to the replaced asset.
     pub fn insert(&mut self, key: K, asset: T) {
         self.assets.insert(key, Arc::new(asset));
     }
 
-    /// Retrieves a handle to the asset associated with the given key, if it exists.
+    /// Returns a handle to the asset with the given key.
     pub fn get(&self, key: &K) -> Option<Handle<T>> {
         self.assets.get(key).map(|asset| Handle {
             asset: Arc::clone(asset),
         })
     }
 
-    /// Removes the asset associated with the given key from the collection, returning a handle to it if it existed.
+    /// Removes the asset with the given key and returns a handle to it.
     pub fn remove(&mut self, key: &K) -> Option<Handle<T>> {
         self.assets.remove(key).map(|asset| Handle {
             asset: Arc::clone(&asset),

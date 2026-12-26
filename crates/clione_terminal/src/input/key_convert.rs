@@ -42,6 +42,10 @@ pub(crate) fn convert_key_event(event: CrosstermKeyEvent) -> Option<InputEvent> 
     }))
 }
 
+/// Appends the Clione events for one crossterm event.
+///
+/// A typed character produces a key event and a text event. Ctrl-C produces a key
+/// event and [`InputEvent::Quit`].
 pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
     match event {
         Event::Key(key_event) => {
@@ -76,6 +80,7 @@ pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
     }
 }
 
+/// Maps a key. Characters have no key code because crossterm does not report it.
 fn convert_key(code: CrosstermKeyCode) -> Option<(Key, Option<KeyCode>)> {
     let pair = match code {
         CrosstermKeyCode::Char(character) => (Key::Char(character), None),

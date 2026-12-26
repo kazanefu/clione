@@ -1,6 +1,10 @@
 # clione_audio
 
-Provides audio playback for Clione, built on [rodio](https://crates.io/crates/rodio).
+Audio playback for the Clione game engine, built on
+[rodio](https://crates.io/crates/rodio).
+
+Part of the [Clione](https://github.com/kazanefu/clione) game engine. It is not
+included in the `clione` crate, so add both to your dependencies.
 
 WAV, Ogg Vorbis, FLAC, and MP3 files are supported, as well as raw samples
 created with `AudioSource::from_samples`.
@@ -25,7 +29,7 @@ app.world_mut()
 app.run();
 ```
 
-`AudioPlugin` is not part of `clione::DefaultPlugin`; add it separately.
+`AudioPlugin` is not part of `clione::DefaultPlugin`; add it next to it.
 
 ## Playing sounds
 
@@ -39,7 +43,7 @@ When an `AudioPlayer` reaches its end, an `AudioFinished` message is sent and it
 `on_finish` action keeps the component, removes it, or despawns the entity.
 `AudioSettings` controls the master volume and mute for every sound.
 
-Sounds are updated during `PostUpdate` in `AudioSet`.
+Sounds are updated in the `PostUpdate` stage, in `AudioSet`.
 
 ## Output device
 
@@ -55,7 +59,17 @@ on Debian and Ubuntu.
 
 ## Example
 
+Run the interactive demo from the repository, optionally with your own music:
+
 ```sh
 cargo run -p sandbox_audio
 cargo run -p sandbox_audio -- path/to/music.ogg
 ```
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0] or the [MIT license], at
+your option.
+
+[Apache License, Version 2.0]: https://github.com/kazanefu/clione/blob/main/LICENSE-APACHE
+[MIT license]: https://github.com/kazanefu/clione/blob/main/LICENSE-MIT

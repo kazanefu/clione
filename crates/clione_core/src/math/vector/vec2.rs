@@ -1,5 +1,9 @@
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
-/// vector in 2D space
+
+/// A two-dimensional vector.
+///
+/// In world space, one unit is one terminal cell, X points right, and Y points
+/// down on the screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec2 {
     /// Horizontal coordinate.
@@ -13,9 +17,9 @@ impl Vec2 {
     pub const ZERO: Self = Self::new(0.0, 0.0);
     /// A vector with both components set to one.
     pub const ONE: Self = Self::new(1.0, 1.0);
-    /// A vector pointing right.
+    /// The unit vector along the X axis.
     pub const X: Self = Self::new(1.0, 0.0);
-    /// A vector pointing up.
+    /// The unit vector along the Y axis.
     pub const Y: Self = Self::new(0.0, 1.0);
 
     /// Creates a new vector with the given components.
@@ -37,12 +41,16 @@ impl Vec2 {
     pub fn length(self) -> f32 {
         self.length_squared().sqrt()
     }
+
     /// Returns the dot product of two vectors.
     pub fn dot(self, rhs: Self) -> f32 {
         self.x * rhs.x + self.y * rhs.y
     }
 
     /// Returns the scalar cross product.
+    ///
+    /// It is positive when the shorter rotation from `self` to `rhs` goes from X
+    /// toward Y.
     pub fn cross(self, rhs: Self) -> f32 {
         self.x * rhs.y - self.y * rhs.x
     }
@@ -57,7 +65,9 @@ impl Vec2 {
         self.distance_squared(rhs).sqrt()
     }
 
-    /// Returns a normalized vector with the same direction as this vector.
+    /// Returns the vector scaled to length one.
+    ///
+    /// Returns [`Vec2::ZERO`] if the length is zero or not finite.
     pub fn normalize(self) -> Self {
         let length = self.length();
 
@@ -68,17 +78,17 @@ impl Vec2 {
         }
     }
 
-    /// Returns a normalized vector with the same direction as this vector, or zero if the vector is zero-length.
+    /// Alias of [`Vec2::normalize`].
     pub fn normalize_or_zero(self) -> Self {
         self.normalize()
     }
 
-    /// Rotates the vector 90 degrees counterclockwise.
+    /// Rotates the vector by 90 degrees from X toward Y.
     pub const fn perpendicular(self) -> Self {
         Self::new(-self.y, self.x)
     }
 
-    /// Linearly interpolates between two vectors.
+    /// Linearly interpolates from `self` at `t = 0` to `rhs` at `t = 1`.
     pub fn lerp(self, rhs: Self, t: f32) -> Self {
         self + (rhs - self) * t
     }
@@ -88,27 +98,27 @@ impl Vec2 {
         Self::new(self.x.abs(), self.y.abs())
     }
 
-    /// Returns a vector with the minimum of each component.
+    /// Returns the component-wise minimum.
     pub fn min(self, rhs: Self) -> Self {
         Self::new(self.x.min(rhs.x), self.y.min(rhs.y))
     }
 
-    /// Returns a vector with the maximum of each component.
+    /// Returns the component-wise maximum.
     pub fn max(self, rhs: Self) -> Self {
         Self::new(self.x.max(rhs.x), self.y.max(rhs.y))
     }
 
-    /// Clamps the vector between two other vectors.
+    /// Limits each component to the range given by `min` and `max`.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         self.max(min).min(max)
     }
 
-    /// Component-wise multiplication.
+    /// Multiplies the vectors component by component.
     pub fn component_mul(self, rhs: Self) -> Self {
         Self::new(self.x * rhs.x, self.y * rhs.y)
     }
 
-    /// Component-wise division.
+    /// Divides the vectors component by component.
     pub fn component_div(self, rhs: Self) -> Self {
         Self::new(self.x / rhs.x, self.y / rhs.y)
     }

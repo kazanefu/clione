@@ -1,44 +1,72 @@
 use std::ops::{BitAnd, BitOr};
 
-/// A filter that determines which collision layers an entity belongs to and which layers it can collide with.
+/// Decides which colliders can collide, based on layers.
+///
+/// Two colliders are only checked if each one accepts a layer of the other. By
+/// default, a collider belongs to all layers and accepts all layers.
+///
+/// ```
+/// use clione_collision::{CollisionFilter, CollisionLayer};
+///
+/// const PLAYER: CollisionLayer = CollisionLayer::new(0);
+/// const ENEMY: CollisionLayer = CollisionLayer::new(1);
+/// const WALL: CollisionLayer = CollisionLayer::new(2);
+///
+/// let player = CollisionFilter {
+///     membership: PLAYER.into(),
+///     filters: ENEMY | WALL,
+/// };
+/// let enemy = CollisionFilter {
+///     membership: ENEMY.into(),
+///     filters: PLAYER | WALL,
+/// };
+/// assert!(player.allows(enemy));
+/// assert!(!enemy.allows(enemy));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionFilter {
-    /// The collision layers that the entity belongs to.
+    /// The layers the collider belongs to.
     pub membership: CollisionLayers,
-    /// The collision layers that the entity can collide with.
+    /// The layers the collider can collide with.
     pub filters: CollisionLayers,
 }
 
-/// A single collision layer represented as a bit in a 64-bit integer.
+/// One of 64 collision layers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayer(u8);
 
 impl CollisionLayer {
-    /// The maximum number of collision layers supported.
+    /// The number of available layers.
     pub const MAX_LAYERS: u8 = 64;
 
-    /// Creates a new collision layer with the specified index (0 to 63).
+    /// Creates a layer from its index.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the index is not less than [`CollisionLayer::MAX_LAYERS`].
     pub const fn new(layer: u8) -> Self {
         assert!(layer < Self::MAX_LAYERS);
         Self(layer)
     }
 
-    /// Returns the bit representation of the collision layer.
+    /// Returns the layer as a mask with a single bit set.
     pub const fn bits(self) -> u64 {
         1 << self.0
     }
 }
 
-/// A set of collision layers represented as a 64-bit integer.
+/// A set of collision layers.
+///
+/// Combine layers and sets with `|`, and intersect them with `&`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayers(u64);
 
 impl CollisionLayers {
-    /// Represents no collision layers.
+    /// The empty set.
     pub const NONE: Self = Self(0);
-    /// Represents all collision layers.
+    /// The set of all layers.
     pub const ALL: Self = Self(u64::MAX);
-    /// Creates a new set of collision layers from a slice of `CollisionLayer`.
+    /// Creates a set from a list of layers.
     pub const fn new(layers: &[CollisionLayer]) -> Self {
         let mut bits = 0;
         let mut i = 0;
@@ -54,24 +82,24 @@ impl CollisionLayers {
         Self(layer.bits())
     }
 
-    /// Returns the bit representation of the collision layers.
+    /// Returns the set as a bit mask.
     pub const fn bits(self) -> u64 {
         self.0
     }
 
-    /// Checks if the specified collision layer is included in this set.
+    /// Returns whether the set contains a layer.
     pub const fn contains(self, layer: CollisionLayer) -> bool {
         (self.0 & layer.bits()) != 0
     }
 
-    /// Checks if this set of collision layers intersects with another set.
+    /// Returns whether the sets have a layer in common.
     pub const fn intersects(self, other: Self) -> bool {
         (self.0 & other.0) != 0
     }
 }
 
 impl CollisionFilter {
-    /// Returns whether both filters allow this pair to collide.
+    /// Returns whether both filters accept each other.
     pub const fn allows(self, other: Self) -> bool {
         self.filters.intersects(other.membership) && other.filters.intersects(self.membership)
     }

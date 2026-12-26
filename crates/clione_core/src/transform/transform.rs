@@ -1,12 +1,18 @@
 use crate::math::{Affine2, Vec2};
 
-/// Represents the local position, rotation and scale of an entity.
+/// The position, rotation, and scale of an entity relative to its parent.
+///
+/// For an entity without a parent this is relative to the world. The
+/// [`TransformPlugin`](crate::TransformPlugin) derives a
+/// [`GlobalTransform`](crate::GlobalTransform) from it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
     /// Position relative to the parent.
     pub translation: Vec2,
 
     /// Rotation relative to the parent, in radians.
+    ///
+    /// Positive angles rotate X toward Y, which is clockwise on the screen.
     pub rotation: f32,
 
     /// Scale relative to the parent.
@@ -14,7 +20,7 @@ pub struct Transform {
 }
 
 impl Transform {
-    /// The identity transform, with no translation, rotation or scale.
+    /// A transform at the origin, without rotation and with a scale of one.
     pub const IDENTITY: Self = Self {
         translation: Vec2::ZERO,
         rotation: 0.0,
@@ -60,7 +66,7 @@ impl Transform {
         self
     }
 
-    /// Rotates the entity relative to its parent.
+    /// Rotates the entity relative to its parent by an angle in radians.
     pub fn rotate(&mut self, rotation: f32) -> &mut Self {
         self.rotation += rotation;
         self
@@ -72,7 +78,8 @@ impl Transform {
         self
     }
 
-    /// Returns the local affine transformation.
+    /// Returns the equivalent affine transformation: scale, then rotation, then
+    /// translation.
     pub fn compute_affine(&self) -> Affine2 {
         Affine2::from_scale_rotation_translation(self.scale, self.rotation, self.translation)
     }

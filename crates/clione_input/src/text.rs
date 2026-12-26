@@ -1,7 +1,9 @@
 use clione_core::InputEvent;
 
-/// `Resource` for text input state.
-/// Represents the state of text input for a single frame.
+/// A resource with the text typed or pasted in the current tick.
+///
+/// Use it for text fields; it respects the keyboard layout and pasted text. Use
+/// [`KeyboardInput`](crate::KeyboardInput) for controls.
 #[derive(Debug, Default)]
 pub struct TextInput {
     received: String,
@@ -9,7 +11,7 @@ pub struct TextInput {
 }
 
 impl TextInput {
-    /// Returns the text received during this frame, if any.
+    /// Returns the text received this tick, if any.
     pub fn just_received(&self) -> Option<&str> {
         if self.just_received {
             Some(&self.received)
@@ -17,7 +19,7 @@ impl TextInput {
             None
         }
     }
-    /// Returns the most recently received text.
+    /// Returns the most recently received text, which may be from an earlier tick.
     pub fn received(&self) -> &str {
         &self.received
     }

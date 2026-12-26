@@ -1,3 +1,5 @@
+//! The editor view: canvas, cursor, and text rows.
+
 use clione::{clione_render::Camera, prelude::*};
 
 use super::{
@@ -8,6 +10,7 @@ use super::{
 pub(super) const HEADER: &str =
     "Ctrl+S Save | Ctrl+Q Quit | Ctrl+Z Undo | Ctrl+Y Redo | Ctrl+L Clear | F1 Help";
 
+/// Marks the camera that scrolls over the canvas. The text rows use another one.
 #[derive(Clone, Copy)]
 pub(super) struct WorldCamera;
 
@@ -104,6 +107,7 @@ impl Plugin for EditorPlugin {
     }
 }
 
+/// Identifies the purpose of a text sprite.
 #[derive(Clone, Copy)]
 pub(super) enum UiElement {
     Header,
@@ -136,6 +140,7 @@ pub(super) fn spawn_label(
     );
 }
 
+/// Returns the cells to draw, with partly transparent cells shown in default colors.
 pub(super) fn canvas_cells(source: &ImageSource) -> Vec<Cell> {
     source
         .cells()
@@ -152,6 +157,7 @@ pub(super) fn canvas_cells(source: &ImageSource) -> Vec<Cell> {
         .collect()
 }
 
+/// Updates the sprites and camera from the editor state when something changed.
 pub(super) fn refresh_editor_view(context: &mut SystemContext) {
     let Some(state) = context.resource_mut::<EditorState>() else {
         return;
@@ -310,6 +316,7 @@ pub(super) fn instructions_for(mode: Mode, show_help: bool) -> &'static str {
     }
 }
 
+/// Splits text at a word boundary so that the first line fits into `width`.
 pub(super) fn wrap_two_lines(text: &str, width: usize) -> (String, String) {
     let width = width.max(1);
     let mut first = String::new();
@@ -337,6 +344,8 @@ pub(super) fn mode_name(mode: Mode) -> &'static str {
     }
 }
 
+/// Returns the glyph and colors of the cursor: the cell with inverted colors, or a
+/// block if it is empty or would be invisible.
 pub(super) fn cursor_display(cell: Cell) -> (String, Color, Color) {
     let Some(character) = cell.glyph else {
         return ("█".to_owned(), Color::Default, Color::Indexed(8));

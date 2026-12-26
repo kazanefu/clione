@@ -12,7 +12,10 @@ Clione は、端末上で動作するゲームを ECS で構築するための R
 use clione::prelude::*;
 ```
 
-低レベルの ECS だけを使う場合は `clione_core` を直接利用できます。
+低レベルの ECS だけを使う場合は `clione_core` を直接利用できます。`Camera` は
+`clione::clione_render::Camera`、衝突判定の型は `clione::clione_collision` から import します。
+
+`app` を使う以降のコード片は、`let mut app = App::new();` の後に書くものとします。
 
 ## App とゲームループ
 
@@ -35,8 +38,16 @@ fn main() {
 ```
 
 `update()` は実時間の差分を使い、`update_with_delta()` は決定的なテストに使います。
-`App::run()` はStartupを一度実行した後、通常のSchedule、FixedUpdate、イベント処理を
-繰り返します。`AppExit`を送るとループを終了できます。
+`App::run()` は tick を繰り返し、`AppExit` リソースの `request()` が呼ばれると終了します。
+1 tick は次の順に実行されます。
+
+1. 予約済みの Commands を適用し、時刻を進める
+2. `Startup`（最初の tick のみ）
+3. State 遷移の `OnExit`、`OnEnter`
+4. `FixedUpdate`（経過時間に応じて0回以上）
+5. `PreInput` から `Render` までの Schedule
+6. `OnMessage` の System
+7. 古い Message と変更フラグの破棄
 
 ## Plugin
 
@@ -94,7 +105,8 @@ for (_entity, (position, velocity)) in query.iter_mut() {
 ```
 
 同一システムで複数の Query や Resource を取得する場合は `SystemContext` を使います。
-同じ Component / Resource に対する読み書き競合は、パラメータ取得時に検出されます。
+同じ Component / Resource に対する読み書き競合は、パラメータ取得時に検出され、panic します。
+`query_mut` は、読み取りだけの Component も含めて、指定した型すべてを排他的に扱います。
 
 ### Added / Changed フィルタ
 
@@ -111,8 +123,9 @@ app.add_param_system(ScheduleStage::Update, |context: &mut SystemContext| {
 ```
 
 Component の変更世代は Entity と Component 型ごとに管理され、tick の終了時に
-変更フラグがリセットされます。`World::component_change_generation::<T>(entity)`
-で現在の世代番号も確認できます。
+変更フラグがリセットされます。そのため、同じ tick で変更より先に実行された System からは
+その変更が見えません。`World::component_change_generation::<T>(entity)`で、この tick の
+最後の変更の世代番号も確認できます。
 
 `With<T>` と `Without<T>` はComponentの存在だけを条件にするフィルタです。
 
@@ -158,7 +171,7 @@ app.add_param_system(ScheduleStage::Update, |context: &mut SystemContext| {
 
 ## Messages
 
-`Messages<T>` は tick 単位で配送するデータ付きメッセージです。`Events<T>` は互換用の
+`Messages<T>` はデータ付きメッセージのキューです。`Events<T>` は互換用の
 旧名称です。
 
 ```rust
@@ -180,9 +193,10 @@ app.add_param_system(ScheduleStage::Update, |context: &mut SystemContext| {
 ```
 
 Reader の既読位置は System ID とメッセージ型ごとに独立して保持されます。
-`read()` は未読メッセージを返す iterator です。通常のメッセージは tick の最後に
-クリアされます。`OnMessage::<T>::new()`（または `OnEvent::<T>::new()`）を登録すると、
-メッセージがある tick だけ System を実行できます。
+`read()` は未読メッセージを返す iterator です。メッセージは、書き込んだ次の tick の終わりまで
+保持されます。`OnMessage::<T>::new()`（または `OnEvent::<T>::new()`）を登録すると、
+メッセージが保持されている tick だけ System を実行できます。1つのメッセージにつき最大2 tick
+実行されるので、重複して処理しないように Reader で読み取ってください。
 
 ## State とライフサイクル
 
@@ -198,23 +212,25 @@ app.add_systems(OnEnter(GameState::Playing), |world: &mut World| {
 app.add_systems(OnExit(GameState::Playing), |_world: &mut World| {});
 ```
 
-State の変更は遷移として記録され、対応する `OnExit`、`OnEnter` が通常の tick 内で
-実行されます。
+State は `context.resource_mut::<State<GameState>>().unwrap().set(GameState::Playing)` のように
+変更します。変更は遷移として記録され、対応する `OnExit`、`OnEnter` が次の tick の最初に
+実行されます。初期値の `OnEnter` も最初の tick で実行されます。
 
 ## 実行順序と FixedUpdate
 
-`ScheduleStage` には Startup、PreInput、Input、Update、FixedUpdate、PostUpdate、
-RenderPrepare、Render があります。`add_system` / `add_param_system` は `SystemId` を
-返し、依存関係を明示できます。
+`ScheduleStage` には Startup、FixedUpdate、PreInput、Input、PreUpdate、Update、PostUpdate、
+RenderPrepare、Render があり、この順に実行されます。同じ Stage の System は登録順に
+実行されます。`add_system`（`&mut World` を受け取る System 用）と `add_param_system`
+（`&mut SystemContext` 用）は `SystemId` を返し、依存関係を明示できます。
 
 ```rust
-let input = app.add_system(ScheduleStage::Input, input_system);
-let update = app.add_system(ScheduleStage::Update, update_system);
+let input = app.add_system(ScheduleStage::Input, input_system).unwrap();
+let update = app.add_system(ScheduleStage::Update, update_system).unwrap();
 app.add_dependency(input, update).unwrap();
 ```
 
-For cross-plugin ordering, use public `SystemSet` marker types instead of
-depending on a plugin's individual system functions:
+プラグインをまたぐ順序は、プラグイン内の個々の System 関数に依存せず、公開された
+`SystemSet` の型で指定します。
 
 ```rust
 struct GameplaySet;
@@ -225,10 +241,9 @@ app.add_systems_in_set(ScheduleStage::Update, GameplaySet, update_system)
     .unwrap();
 ```
 
-`InputProcessingSet` is exported by `clione_input` and the `clione` prelude.
-Sets are tags, not execution containers; systems stay in their registered
-stage, and a set dependency orders every member of one set before every member
-of the other.
+`InputProcessingSet` は `clione_input` と `clione` の prelude から利用できます。Set は順序付けの
+ための目印で、System の実行される Stage は変わりません。Set の依存関係を指定すると、
+一方の Set の全 System が、もう一方の Set の全 System より先に実行されます。
 
 `FixedTime` の蓄積時間が step を超えた回数だけ FixedUpdate が実行されます。
 `Time`、`VirtualTime`、`FixedTime` はゲーム速度、一時停止、固定刻みの制御に使います。
@@ -240,7 +255,9 @@ App が不要なライブラリやテストでは、World と Schedule を直接
 ```rust
 let mut world = World::new();
 let mut schedule = Schedule::new();
-schedule.add_system(ScheduleStage::Update, |_world: &mut World| {});
+schedule
+    .add_system(ScheduleStage::Update, |_world: &mut World| {})
+    .unwrap();
 schedule.run(&mut world);
 ```
 
@@ -259,10 +276,19 @@ schedule.run(&mut world);
 
 ```rust
 let mut frame = Frame::new(Size::new(80, 24));
-frame.set(Point::new(2, 1), Cell::new('@'));
-let event = InputEvent::KeyDown(Key::Char('q'));
+frame.set(Vec2i::new(2, 1), Cell::new('@'));
+let event = InputEvent::Text("q".to_owned());
 let _ = (event, TerminalSize(Size::new(80, 24)), Layer(1));
 ```
 
 `Frame::set`は範囲外なら`false`を返し、`Frame::get`は範囲外なら`None`を返します。
-端末I/OやANSI変換はcoreでは行わず、terminal/renderクレートが担当します。
+端末I/OやANSI変換はcoreでは行わず、`clione_terminal`が担当します。
+
+## 各機能のドキュメント
+
+- [入力](../crates/clione_input/README.md)
+- [描画](../crates/clione_render/README.md)
+- [端末入出力](../crates/clione_terminal/README.md)
+- [衝突判定](../crates/clione_collision/README.md)
+- [画像ファイル](../crates/clione_image/README.md)
+- [音声](../crates/clione_audio/README.md)

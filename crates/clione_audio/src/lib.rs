@@ -1,8 +1,11 @@
-//! Audio handling module for the Clione game engine.
+//! Audio playback for the Clione game engine.
 //!
 //! [`AudioPlugin`] opens the default output device and plays every entity that
 //! has an [`AudioPlayer`] component. Short fire-and-forget sounds can be played
 //! by sending a [`PlaySound`] message instead.
+//!
+//! See [`AudioSource`] for the supported formats and [`AudioOutput`] for running
+//! without an output device.
 
 #![warn(missing_docs)]
 

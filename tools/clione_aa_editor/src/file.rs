@@ -1,3 +1,5 @@
+//! File formats, selected by file extension.
+
 use std::path::{Path, PathBuf};
 
 use clione::ImageSource;
@@ -25,6 +27,7 @@ impl ImageFormat {
     }
 }
 
+/// Adds the default extension if there is none and rejects unknown ones.
 pub(crate) fn normalize_path(mut path: PathBuf) -> Result<PathBuf, String> {
     match path.extension().and_then(|extension| extension.to_str()) {
         None => {

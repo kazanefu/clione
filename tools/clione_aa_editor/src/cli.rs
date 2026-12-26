@@ -1,3 +1,5 @@
+//! Command-line arguments and preparation of the edited file.
+
 use std::path::PathBuf;
 
 use clione::Size;
@@ -7,6 +9,7 @@ use crate::file;
 const DEFAULT_WIDTH: u16 = 32;
 const DEFAULT_HEIGHT: u16 = 16;
 const DEFAULT_FRAME_WIDTH: u16 = 80;
+/// Limits the frame height that is derived from the image.
 const AUTO_FRAME_MAX_HEIGHT: u16 = 24;
 const MIN_FRAME_HEIGHT: u16 = 6;
 const MAX_IMAGE_CELLS: usize = 65_536;
@@ -20,6 +23,7 @@ pub(crate) struct Arguments {
     pub(crate) frame_height: Option<u16>,
 }
 
+/// Loads a file, or creates and saves a transparent image if it does not exist.
 pub(crate) fn open_or_create(
     path: &std::path::Path,
     width: u16,
@@ -50,6 +54,7 @@ pub(crate) fn open_or_create(
     Ok(source)
 }
 
+/// Parses the arguments, returning `None` when help was requested.
 pub(crate) fn parse_arguments(
     arguments: impl IntoIterator<Item = String>,
 ) -> Result<Option<Arguments>, String> {
@@ -110,6 +115,7 @@ fn parse_dimension(option: &str, value: Option<String>) -> Result<u16, String> {
     Ok(dimension)
 }
 
+/// Validates the image size and determines the size of the editor frame.
 pub(crate) fn frame_size(
     image_size: Size,
     frame_width: Option<u16>,

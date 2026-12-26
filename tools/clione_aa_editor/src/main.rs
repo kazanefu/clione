@@ -1,3 +1,7 @@
+//! A terminal ASCII-art editor for Clione image files.
+//!
+//! See the README for the keys and commands.
+
 use std::{env, process::ExitCode};
 
 use clione::{DefaultPlugin, Size, prelude::App};

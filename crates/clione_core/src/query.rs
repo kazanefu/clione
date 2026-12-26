@@ -2,19 +2,27 @@ use std::{any::TypeId, marker::PhantomData};
 
 use crate::{Entity, World};
 
-/// A query filter matching entities whose component was added this tick.
+/// A query filter matching entities that received component `T` this tick.
+///
+/// Replacing an existing component does not count as adding it. Like for
+/// [`Changed`], the flags are cleared at the end of every tick.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Added<T>(PhantomData<fn() -> T>);
 
-/// A query filter matching entities whose component changed this tick.
+/// A query filter matching entities whose component `T` was added, replaced, or
+/// mutably accessed this tick.
+///
+/// Fetching `&mut T` counts as a change even if the value stays the same. Flags are
+/// cleared at the end of every tick, so a system only sees changes made earlier in
+/// the same tick or between ticks.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Changed<T>(PhantomData<fn() -> T>);
 
-/// A query filter requiring an entity to contain `T`.
+/// A query filter matching entities that have component `T`, without reading it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct With<T>(PhantomData<fn() -> T>);
 
-/// A query filter requiring an entity not to contain `T`.
+/// A query filter matching entities that do not have component `T`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Without<T>(PhantomData<fn() -> T>);
 
@@ -46,7 +54,11 @@ impl<T> Without<T> {
     }
 }
 
-/// Describes an immutable component query, such as `(&Position, &Velocity)`.
+/// The components and filters read by a [`Query`].
+///
+/// Implemented for `&T`, the filters [`With`], [`Without`], [`Added`], and
+/// [`Changed`], and tuples of two to eight of these, such as
+/// `(&Position, &Velocity)`.
 pub trait QuerySpec<'world> {
     /// The item yielded for one matching entity.
     type Item;
@@ -54,24 +66,32 @@ pub trait QuerySpec<'world> {
     /// Returns component types required by the query.
     fn component_types() -> Vec<TypeId>;
 
+    /// Fetches the item of one entity, or `None` if it does not match.
+    ///
     /// # Safety
     ///
     /// `world` must be a valid reference for `'world`.
     unsafe fn fetch(world: &'world World, entity: Entity) -> Option<Self::Item>;
 }
 
-/// Describes a query that may contain immutable and mutable component references.
+/// The components and filters accessed by a [`QueryMut`].
+///
+/// Implemented for the same types as [`QuerySpec`] and additionally for `&mut T`,
+/// such as in `(&mut Position, &Velocity)`.
 pub trait QueryMutSpec<'world> {
     /// The item yielded for one matching entity.
     type Item;
 
     /// Returns component types required by the query.
     fn component_types() -> Vec<TypeId>;
+
     /// Returns component types mutably accessed by the query.
     fn mutable_component_types() -> Vec<TypeId> {
         Vec::new()
     }
 
+    /// Fetches the item of one entity, or `None` if it does not match.
+    ///
     /// # Safety
     ///
     /// `world` must be uniquely borrowed for `'world` and the query must not
@@ -282,7 +302,25 @@ impl_query_tuple! {
     (A, B, C, D, E, F, G, H),
 }
 
-/// A read-only query over any supported tuple of component references.
+/// A read-only query over the entities that match `Q`.
+///
+/// ```
+/// use clione_core::{With, World};
+///
+/// struct Player;
+/// struct Health(u32);
+///
+/// let mut world = World::new();
+/// let player = world.spawn();
+/// world.insert(player, Player);
+/// world.insert(player, Health(10));
+///
+/// let query = world.query::<(&Health, With<Player>)>();
+/// for (entity, (health, _)) in query.iter() {
+///     assert_eq!(entity, player);
+///     assert_eq!(health.0, 10);
+/// }
+/// ```
 pub struct Query<'world, Q: QuerySpec<'world>> {
     world: *const World,
     entities: Vec<Entity>,
@@ -306,30 +344,48 @@ impl<'world, Q: QuerySpec<'world>> Query<'world, Q> {
         }
     }
 
-    /// Returns all matching entities and query items.
+    /// Iterates over the matching entities and their items in entity index order.
     pub fn iter(&self) -> impl Iterator<Item = (Entity, Q::Item)> + '_ {
         self.entities
             .iter()
             .filter_map(|&entity| Some((entity, unsafe { Q::fetch(&*self.world, entity) }?)))
     }
 
-    /// Returns the query item for one entity.
+    /// Returns the item of one entity, or `None` if it does not match.
     pub fn get(&self, entity: Entity) -> Option<Q::Item> {
         unsafe { Q::fetch(&*self.world, entity) }
     }
 
-    /// Returns the number of entities matched when the query was created.
+    /// Counts the matching entities by evaluating the query.
     pub fn len(&self) -> usize {
         self.iter().count()
     }
 
-    /// Returns whether the query matched no entities.
+    /// Returns whether no entity matches.
     pub fn is_empty(&self) -> bool {
         self.iter().next().is_none()
     }
 }
 
-/// A query that can yield immutable and mutable component references.
+/// A query over the entities that match `Q`, with mutable access where requested.
+///
+/// ```
+/// use clione_core::World;
+///
+/// struct Position(f32);
+/// struct Velocity(f32);
+///
+/// let mut world = World::new();
+/// let entity = world.spawn();
+/// world.insert(entity, Position(0.0));
+/// world.insert(entity, Velocity(2.0));
+///
+/// let mut query = world.query_mut::<(&mut Position, &Velocity)>();
+/// for (_entity, (position, velocity)) in query.iter_mut() {
+///     position.0 += velocity.0;
+/// }
+/// assert_eq!(world.get::<Position>(entity).unwrap().0, 2.0);
+/// ```
 pub struct QueryMut<'world, Q: QueryMutSpec<'world>> {
     world: *mut World,
     entities: Vec<Entity>,
@@ -355,7 +411,9 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         }
     }
 
-    /// Returns a mutable iterator over matching entities and query items.
+    /// Iterates over the matching entities and their items in entity index order.
+    ///
+    /// Every component fetched as `&mut T` is marked as changed.
     pub fn iter_mut(&mut self) -> QueryMutIter<'_, 'world, Q> {
         QueryMutIter {
             world: self.world,
@@ -364,7 +422,7 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         }
     }
 
-    /// Returns the mutable query item for one entity.
+    /// Returns the item of one entity, or `None` if it does not match.
     pub fn get_mut(&mut self, entity: Entity) -> Option<Q::Item> {
         unsafe { fetch_mut_at::<Q>(self.world, entity) }
     }
@@ -400,6 +458,12 @@ impl<'query, 'world, Q: QueryMutSpec<'world>> Iterator for QueryMutIter<'query, 
     }
 }
 
+/// Fetches one item and marks its mutable components as changed.
+///
+/// # Safety
+///
+/// `world` must be valid for `'world`, and the components of `Q` on `entity` must
+/// not be borrowed elsewhere.
 unsafe fn fetch_mut_at<'world, Q: QueryMutSpec<'world>>(
     world: *mut World,
     entity: Entity,
@@ -420,5 +484,5 @@ fn assert_unique_types(types: &[TypeId]) {
     }
 }
 
-/// A compatibility alias for the original two-component query API.
+/// A query over two components, retained for compatibility.
 pub type Query2<'world, A, B> = Query<'world, (&'world A, &'world B)>;
