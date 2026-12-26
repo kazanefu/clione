@@ -86,7 +86,9 @@ impl Sprite {
     }
 }
 
-/// A component that draws a single line of text, one cell per character.
+/// A component that draws a single line of text.
+///
+/// Characters that are two columns wide, such as Japanese, occupy two cells.
 ///
 /// The entity also needs a [`Transform`]. Nothing is drawn until
 /// [`update_cells_cache`](Self::update_cells_cache) is called, and it must be called
@@ -102,7 +104,7 @@ impl Sprite {
 /// ```
 #[derive(Debug, Clone)]
 pub struct TextSprite {
-    /// The text. Use characters that are one column wide.
+    /// The text.
     pub text: String,
     /// The drawing priority. Within a camera, higher priorities draw over lower ones.
     pub priority: i32,
@@ -165,6 +167,26 @@ impl RenderableSprite for Sprite {
     }
 }
 
+/// Appends the cells of a line of text, two for each wide character.
+pub(crate) fn push_text_cells(
+    cells: &mut Vec<Cell>,
+    text: &str,
+    foreground: Color,
+    background: Color,
+) {
+    let cell = |glyph| {
+        Cell::new(glyph)
+            .foreground(foreground)
+            .background(background)
+    };
+    for character in text.chars() {
+        cells.push(cell(character));
+        if char_width(character) == 2 {
+            cells.push(cell(Cell::WIDE_TAIL));
+        }
+    }
+}
+
 impl TextSprite {
     /// Creates a text sprite with default colors and an empty cell cache.
     pub fn new(text: &str) -> Self {
@@ -182,16 +204,14 @@ impl TextSprite {
 
     /// Rebuilds the drawn cells from the current text and colors.
     pub fn update_cells_cache(&mut self) {
-        let cells: Vec<Cell> = self
-            .text
-            .chars()
-            .map(|c| {
-                Cell::new(c)
-                    .foreground(self.foreground_color)
-                    .background(self.background_color)
-            })
-            .collect();
-        self.cells_cache = Some(cells);
+        let cells = self.cells_cache.get_or_insert_default();
+        cells.clear();
+        push_text_cells(
+            cells,
+            &self.text,
+            self.foreground_color,
+            self.background_color,
+        );
     }
 }
 
@@ -220,7 +240,7 @@ impl RenderableSprite for TextSprite {
     }
 
     fn size(&self) -> Size {
-        Size::new(self.text.chars().count() as u16, 1)
+        Size::new(text_width(&self.text) as u16, 1)
     }
 }
 

@@ -49,6 +49,11 @@ impl TerminalInput {
         Ok(())
     }
 
+    /// Enables or disables mouse events, which are only available in raw mode.
+    pub fn set_mouse_capture(&mut self, enabled: bool) -> io::Result<()> {
+        self.mode.set_mouse_capture(enabled)
+    }
+
     /// Polls up to 256 currently available terminal events.
     ///
     /// Returns immediately when there is no pending input, and returns no

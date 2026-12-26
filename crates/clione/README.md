@@ -11,11 +11,15 @@ based on an ECS (Entity Component System).
   systems process it.
 - **Modular**: every feature is a plugin that can be added, replaced, or left out.
 - **Character-based rendering**: image, text, and cell sprites with layers and
-  priorities, and multiple cameras. Only cells that changed are written to the
-  terminal, which reduces flickering.
-- **Input**: keyboard state, text input, and pasted text.
+  priorities, and multiple cameras. Japanese and other wide characters are supported.
+- **Pixel graphics**: canvases with two pixels in each cell.
+- **Fast terminal output**: only cells that changed are written, on a separate thread, so
+  a slow terminal does not slow down the game.
+- **Input**: keyboard and mouse state, text input, and pasted text.
 - **Collision detection**: circles, boxes, rotating rectangles, and image-shaped
   colliders.
+- **Pixel physics**: falling sand, liquids, fire, and explosions through the separate
+  `clione_pxphysics` crate.
 - **Audio**: music and sound effects through the separate `clione_audio` crate.
 - **Image files**: a text format, a compact binary format, and a terminal editor.
 - **Cross-platform**: Windows, Linux, macOS, and Android (Linux environment).
@@ -100,6 +104,25 @@ fn quit(context: &mut SystemContext) {
 An application must handle Ctrl-C itself, as in `quit` above, because the terminal
 delivers it as a key while the game is running.
 
+## Input and screen settings for games
+
+`DefaultPlugin` runs at up to 60 ticks per second and uses a frame of fixed size. These
+settings enable the mouse, ignore letter case and key repeat, and fill the terminal:
+
+```rust,no_run
+use clione::{prelude::*, terminal_size};
+
+let mut app = App::new();
+app.add_plugins(DefaultPlugin {
+    output_frame_size: terminal_size().unwrap_or(Size::new(80, 24)),
+})
+.add_plugins(FrameResizePlugin::default()) // Follows later size changes.
+.insert_resource(InputSettings::game())
+.insert_resource(FrameRateLimit::fps(120.0));
+```
+
+Read the mouse with the `MouseInput` resource.
+
 ## Adding features with plugins
 
 A plugin groups the systems and resources of one feature:
@@ -147,6 +170,8 @@ clione = { version = "0.2", features = ["parallel"] }
 
 - [`clione_audio`](https://crates.io/crates/clione_audio) plays music and sound
   effects. Add its `AudioPlugin` next to `DefaultPlugin`.
+- [`clione_pxphysics`](https://crates.io/crates/clione_pxphysics) simulates worlds made of
+  sand, liquids, gases, and fire. Add its `PixelPhysicsPlugin` next to `DefaultPlugin`.
 - [`clione_aa_editor`](https://crates.io/crates/clione_aa_editor) is a terminal editor
   for the images loaded with `load_ron` and `clione::clione_image::load_binary`.
 

@@ -1,4 +1,4 @@
-use clione_core::{Layer, Rect, Vec2};
+use clione_core::{Layer, Rect, Vec2, Vec2i};
 use std::collections::HashSet;
 
 /// A component that shows a part of the world in a part of the output frame.
@@ -41,6 +41,32 @@ pub struct Camera {
     pub order: i32,
     /// Whether the camera draws anything.
     pub is_active: bool,
+}
+
+impl Camera {
+    /// Returns the world position of the top-left corner of a cell of the output frame.
+    ///
+    /// `camera_position` is the translation of the camera's
+    /// [`GlobalTransform`](clione_core::GlobalTransform). The result is only visible to
+    /// this camera if [`target_rect`](Self::target_rect) contains the cell.
+    ///
+    /// Together with the mouse position, this tells what the mouse points at.
+    ///
+    /// ```
+    /// use clione_core::{Rect, Size, Vec2, Vec2i};
+    /// use clione_render::Camera;
+    ///
+    /// let camera = Camera {
+    ///     target_rect: Rect::new(Vec2i::new(10, 0), Size::new(40, 20)),
+    ///     ..Default::default()
+    /// };
+    /// let position = camera.frame_to_world(Vec2::new(100.0, 50.0), Vec2i::new(12, 3));
+    /// assert_eq!(position, Vec2::new(102.0, 53.0));
+    /// ```
+    pub fn frame_to_world(&self, camera_position: Vec2, cell: Vec2i) -> Vec2 {
+        let offset = Vec2::from(cell) - Vec2::from(self.target_rect.min);
+        camera_position - self.center + offset
+    }
 }
 
 impl Default for Camera {

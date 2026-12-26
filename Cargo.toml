@@ -10,19 +10,20 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kazanefu/clione"
 authors = ["kazanefu <kazanefu12@gmail.com>"]
 
 [workspace.dependencies]
-clione_core = { path = "crates/clione_core", version = "0.2.0" }
-clione_render = { path = "crates/clione_render", version = "0.2.0" }
-clione_input = { path = "crates/clione_input", version = "0.2.0" }
-clione_terminal = { path = "crates/clione_terminal", version = "0.2.0" }
-clione_image = { path = "crates/clione_image", version = "0.2.0" }
-clione_collision = { path = "crates/clione_collision", version = "0.2.0" }
-clione_audio = { path = "crates/clione_audio", version = "0.2.0" }
-clione = { path = "crates/clione", version = "0.2.0" }
+clione_core = { path = "crates/clione_core", version = "0.3.0" }
+clione_render = { path = "crates/clione_render", version = "0.3.0" }
+clione_input = { path = "crates/clione_input", version = "0.3.0" }
+clione_terminal = { path = "crates/clione_terminal", version = "0.3.0" }
+clione_image = { path = "crates/clione_image", version = "0.3.0" }
+clione_collision = { path = "crates/clione_collision", version = "0.3.0" }
+clione_audio = { path = "crates/clione_audio", version = "0.3.0" }
+clione_pxphysics = { path = "crates/clione_pxphysics", version = "0.3.0" }
+clione = { path = "crates/clione", version = "0.3.0" }
 ctrlc = "3.4"

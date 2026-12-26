@@ -1,0 +1,11 @@
+[package]
+name = "sandbox_pxphysics"
+edition = "2024"
+version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+clione.workspace = true
+clione_pxphysics.workspace = true

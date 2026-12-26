@@ -59,8 +59,8 @@ fn text_sprite_size_matches_its_cell_count() {
     let mut sprite = TextSprite::new("界");
     sprite.update_cells_cache();
 
-    assert_eq!(sprite.size(), Size::new(1, 1));
-    assert_eq!(sprite.cells().unwrap().len(), 1);
+    assert_eq!(sprite.size(), Size::new(2, 1));
+    assert_eq!(sprite.cells().unwrap().len(), 2);
 }
 
 #[test]
@@ -216,4 +216,93 @@ fn raw_text_can_exceed_65535_cells() {
     let image = Image::from_raw_text(&text);
     assert_eq!(image.size, Size::new(300, 300));
     assert_eq!(image.cells.len(), 90_000);
+}
+
+fn app_with_camera(size: Size) -> App {
+    let mut app = App::new();
+    app.add_plugins(CorePlugins)
+        .add_plugins(DefaultRenderPlugin {
+            output_frame_size: size,
+        })
+        .add_plugins(FrameResizePlugin {
+            max_size: Size::new(50, 50),
+        });
+    let camera = app.world_mut().spawn();
+    app.world_mut().insert(
+        camera,
+        Camera {
+            target_rect: Rect::new(Vec2i::new(0, 0), size),
+            ..Default::default()
+        },
+    );
+    app.world_mut().insert(camera, Transform::default());
+    app
+}
+
+fn output(app: &App) -> &Frame {
+    &app.world().resource::<OutputFrame>().unwrap().frame
+}
+
+#[test]
+fn wide_text_occupies_two_cells_per_character() {
+    let mut app = app_with_camera(Size::new(6, 1));
+    let entity = app.world_mut().spawn();
+    let mut text = TextSprite::new("水a");
+    text.update_cells_cache();
+    app.world_mut().insert(entity, text);
+    app.world_mut().insert(entity, Transform::default());
+    app.update();
+    let glyphs: Vec<_> = output(&app).cells().iter().map(|cell| cell.glyph).collect();
+    assert_eq!(
+        glyphs[..4],
+        [Some('水'), Some(Cell::WIDE_TAIL), Some('a'), None]
+    );
+
+    let image = Image::from_raw_text("水\nabc");
+    assert_eq!(image.size, Size::new(3, 2));
+    assert_eq!(image.cells[1].glyph, Some(Cell::WIDE_TAIL));
+    assert_eq!(image.cells.len(), 6);
+}
+
+#[test]
+fn pixel_canvas_is_drawn_through_the_camera() {
+    let mut app = app_with_camera(Size::new(4, 4));
+    let color = Color::rgb(1, 2, 3);
+    let mut canvas = PixelCanvas::new(Size::new(2, 4));
+    canvas.set(Vec2i::new(1, 3), color);
+    let entity = app.world_mut().spawn();
+    app.world_mut().insert(entity, canvas);
+    app.world_mut()
+        .insert(entity, Transform::from_translation(Vec2::new(1.0, 1.0)));
+    app.update();
+    let cell = output(&app).get(Vec2i::new(2, 2)).unwrap();
+    assert_eq!((cell.glyph, cell.foreground), (Some('▄'), color));
+}
+
+#[test]
+fn frame_and_full_size_cameras_follow_the_terminal() {
+    let mut app = app_with_camera(Size::new(4, 4));
+    let small = app.world_mut().spawn();
+    let small_rect = Rect::new(Vec2i::new(0, 0), Size::new(2, 2));
+    app.world_mut().insert(
+        small,
+        Camera {
+            target_rect: small_rect,
+            ..Default::default()
+        },
+    );
+    app.world_mut()
+        .send_message(InputEvent::Resize(Size::new(20, 90)));
+    app.update();
+
+    assert_eq!(output(&app).size(), Size::new(20, 50));
+    assert_eq!(output(&app).cells().len(), 1000);
+    let mut sizes: Vec<_> = app
+        .world()
+        .query::<&Camera>()
+        .iter()
+        .map(|(_, camera)| camera.target_rect.size.width)
+        .collect();
+    sizes.sort();
+    assert_eq!(sizes, [2, 20]);
 }

@@ -1,6 +1,9 @@
-use clione_core::{App, InputEvent, InputState, Key, KeyCode};
+use clione_core::{
+    App, ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
+    MouseButton, MouseEvent, MouseEventKind, Vec2i,
+};
 
-use crate::{InputPlugin, KeyboardInput};
+use crate::{InputPlugin, InputSettings, KeyCodeSupport, KeyboardInput, MouseInput};
 
 #[test]
 fn key_press() {
@@ -167,4 +170,136 @@ fn get_input_settings() {
         crate::settings::KeyCodeSupport::Unknown
     );
     assert_eq!(settings.mode, crate::settings::InputMode::Raw,)
+}
+
+fn game_app() -> App {
+    let mut app = App::new();
+    app.add_plugins(InputPlugin);
+    let mut settings = InputSettings::game();
+    settings.capabilities.key_release = KeyCodeSupport::Supported;
+    app.insert_resource(settings);
+    app
+}
+
+fn key(character: char, state: ButtonState) -> InputEvent {
+    InputEvent::Keyboard(KeyboardEvent {
+        key: Key::Char(character),
+        key_code: None,
+        modifiers: KeyboardModifiers::default(),
+        state,
+    })
+}
+
+fn mouse(x: i32, y: i32, kind: MouseEventKind) -> InputEvent {
+    InputEvent::Mouse(MouseEvent {
+        position: Vec2i::new(x, y),
+        kind,
+        modifiers: KeyboardModifiers::default(),
+    })
+}
+
+fn tick(app: &mut App, events: impl IntoIterator<Item = InputEvent>) {
+    for event in events {
+        app.world_mut().send_message(event);
+    }
+    app.update();
+}
+
+fn keyboard(app: &App) -> &KeyboardInput {
+    app.world().resource().unwrap()
+}
+
+#[test]
+fn tap_within_one_tick_is_not_lost() {
+    let mut app = App::new();
+    app.add_plugins(InputPlugin);
+    tick(
+        &mut app,
+        [
+            key('w', ButtonState::Pressed),
+            key('w', ButtonState::Released),
+        ],
+    );
+    let input = keyboard(&app);
+    assert!(input.just_pressed(Key::Char('w')) && input.just_released(Key::Char('w')));
+    assert!(!input.pressed(Key::Char('w')));
+}
+
+#[test]
+fn release_with_changed_shift_state_releases_the_key() {
+    let mut app = App::new();
+    app.add_plugins(InputPlugin);
+    tick(&mut app, [key('w', ButtonState::Pressed)]);
+    tick(&mut app, [key('W', ButtonState::Released)]);
+    assert!(!keyboard(&app).pressed(Key::Char('w')));
+    assert!(keyboard(&app).just_released(Key::Char('w')));
+}
+
+#[test]
+fn game_settings_ignore_case_and_repeat() {
+    let mut app = game_app();
+    tick(&mut app, [key('W', ButtonState::Pressed)]);
+    assert!(keyboard(&app).just_pressed(Key::Char('w')));
+    assert!(keyboard(&app).just_pressed(Key::Char('W')));
+
+    tick(&mut app, [key('w', ButtonState::Pressed)]);
+    assert_eq!(keyboard(&app).get(Key::Char('w')), InputState::Pressed);
+
+    tick(&mut app, [key('w', ButtonState::Released)]);
+    tick(&mut app, [key('w', ButtonState::Pressed)]);
+    assert!(keyboard(&app).just_pressed(Key::Char('w')));
+}
+
+#[test]
+fn repeat_is_kept_while_releases_are_not_reported() {
+    let mut app = game_app();
+    app.insert_resource(InputSettings::game());
+    tick(&mut app, [key('w', ButtonState::Pressed)]);
+    tick(&mut app, [key('w', ButtonState::Pressed)]);
+    assert!(keyboard(&app).just_pressed(Key::Char('w')));
+}
+
+#[test]
+fn losing_focus_releases_keys_and_buttons() {
+    let mut app = game_app();
+    tick(
+        &mut app,
+        [
+            key('w', ButtonState::Pressed),
+            mouse(0, 0, MouseEventKind::Pressed(MouseButton::Left)),
+        ],
+    );
+    tick(&mut app, [InputEvent::FocusLost]);
+    assert_eq!(keyboard(&app).get(Key::Char('w')), InputState::JustReleased);
+    let mouse = app.world().resource::<MouseInput>().unwrap();
+    assert_eq!(mouse.get(MouseButton::Left), InputState::JustReleased);
+}
+
+#[test]
+fn mouse_state_follows_events() {
+    let mut app = game_app();
+    assert_eq!(
+        app.world().resource::<MouseInput>().unwrap().position(),
+        None
+    );
+    tick(
+        &mut app,
+        [
+            mouse(3, 4, MouseEventKind::Moved),
+            mouse(5, 6, MouseEventKind::Pressed(MouseButton::Right)),
+            mouse(5, 6, MouseEventKind::Scrolled(Vec2i::new(0, 1))),
+            mouse(5, 6, MouseEventKind::Scrolled(Vec2i::new(0, 1))),
+        ],
+    );
+    let input = app.world().resource::<MouseInput>().unwrap();
+    assert_eq!(input.position(), Some(Vec2i::new(5, 6)));
+    assert_eq!(input.scroll(), Vec2i::new(0, 2));
+    assert!(input.just_moved() && input.just_pressed(MouseButton::Right));
+    assert!(!input.pressed(MouseButton::Left));
+
+    tick(&mut app, []);
+    let input = app.world().resource::<MouseInput>().unwrap();
+    assert_eq!(input.scroll(), Vec2i::default());
+    assert_eq!(input.get(MouseButton::Right), InputState::Pressed);
+    assert!(!input.just_moved());
 }

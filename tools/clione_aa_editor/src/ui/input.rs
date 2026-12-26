@@ -23,7 +23,7 @@ pub(super) fn handle_editor_input(context: &mut SystemContext) {
             }
             InputEvent::Text(text) => handle_text(state, text),
             InputEvent::Quit => should_exit |= request_quit(state),
-            InputEvent::Resize(_) | InputEvent::Keyboard(_) => {}
+            _ => {}
         }
     }
     if should_exit {

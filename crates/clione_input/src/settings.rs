@@ -30,6 +30,8 @@ pub struct TerminalCapabilities {
     /// Whether extended keyboard reporting with key codes is active.
     pub key_code: KeyCodeSupport,
     /// Whether key releases are reported.
+    ///
+    /// Outside Windows this is `Unknown` until the first release arrives.
     pub key_release: KeyCodeSupport,
 }
 
@@ -40,9 +42,49 @@ pub struct InputSettings {
     pub mode: InputMode,
     /// The detected terminal features.
     pub capabilities: TerminalCapabilities,
+    /// Whether the terminal reports the mouse, applied in the next `PreInput` stage.
+    ///
+    /// Disabled by default, because it prevents the user from selecting text in the
+    /// terminal. See [`MouseInput`](crate::MouseInput).
+    pub mouse_capture: bool,
+    /// Whether [`KeyboardInput`](crate::KeyboardInput) ignores the repeated presses
+    /// of a held key.
+    ///
+    /// Disabled by default. It only takes effect while
+    /// [`TerminalCapabilities::key_release`] is `Supported`, because repeats cannot
+    /// be recognized otherwise.
+    pub ignore_key_repeat: bool,
+    /// Whether [`KeyboardInput`](crate::KeyboardInput) treats upper and lower case
+    /// letters as the same key, so that Shift and Caps Lock do not affect controls.
+    ///
+    /// Disabled by default.
+    pub ignore_letter_case: bool,
 }
 
 impl InputSettings {
+    /// Returns settings for games: mouse capture is enabled, and key repeat and
+    /// letter case are ignored.
+    ///
+    /// The capabilities are unknown until `Startup`, so insert these settings before
+    /// the application starts:
+    ///
+    /// ```
+    /// use clione_core::App;
+    /// use clione_input::{InputPlugin, InputSettings};
+    ///
+    /// let mut app = App::new();
+    /// app.add_plugins(InputPlugin);
+    /// app.insert_resource(InputSettings::game());
+    /// ```
+    pub fn game() -> Self {
+        Self {
+            mouse_capture: true,
+            ignore_key_repeat: true,
+            ignore_letter_case: true,
+            ..Self::default()
+        }
+    }
+
     /// Requests another input mode.
     pub fn set_mode(&mut self, mode: InputMode) {
         self.mode = mode;

@@ -57,16 +57,39 @@ This crate does not write to the terminal. Add `TerminalRenderPlugin` from
 | `Sprite` | A shared `Image`, or one image of an `ImageAtlas` |
 | `TextSprite` | A single line of text |
 | `CellsSprite` | Its own cells |
+| `PixelCanvas` | Pixels, two in each cell |
 
 - Call `TextSprite::update_cells_cache` after creating the sprite and after every change
   to its text or colors. Otherwise the change is not visible.
 - `center` is the offset from the top-left corner of the sprite to the position of its
   entity.
 - The rotation and scale of an entity do not change its sprite.
-- Every character is assumed to be one column wide.
+- Characters that are two columns wide, such as Japanese and most emoji, take two cells.
+  In your own cells, put `Cell::WIDE_TAIL` into the second one.
 
 Implement `RenderableSprite` and register `render_sprite::<T>` in `RenderSpritesSet` to
 draw your own component types.
+
+## Pixels
+
+`PixelCanvas` draws pictures with twice the vertical resolution by using half block
+characters. Its size is given in pixels:
+
+```rust
+use clione_core::{Color, Size, Vec2i};
+use clione_render::PixelCanvas;
+
+let mut canvas = PixelCanvas::new(Size::new(80, 48)); // Covers 80x24 cells.
+canvas.fill(Color::rgb(10, 12, 20));
+canvas.fill_rect(Vec2i::new(4, 4), Size::new(6, 6), Color::rgb(240, 180, 60));
+```
+
+Draw overlapping pictures into the same canvas, because a cell can only show two colors.
+
+## Frame size
+
+`DefaultRenderPlugin` sets a fixed size. Add `FrameResizePlugin` to make the frame, and
+the cameras that fill it, follow the size of the terminal.
 
 ## Drawing order
 

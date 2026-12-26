@@ -19,25 +19,19 @@ pub struct Image {
 impl Image {
     /// Creates an image from text, using one row per line.
     ///
-    /// Every character becomes one cell with default colors, so use characters
-    /// that are one column wide. Spaces are opaque. Shorter lines are padded with
+    /// Every character becomes one cell with default colors, or two cells if it is
+    /// two columns wide. Spaces are opaque. Shorter lines are padded with
     /// transparent cells to match the longest line.
     pub fn from_raw_text(text: &str) -> Self {
         let lines: Vec<&str> = text.lines().collect();
         let height = lines.len() as u16;
-        let width = lines
-            .iter()
-            .map(|line| line.chars().count())
-            .max()
-            .unwrap_or(0) as u16;
+        let width = lines.iter().map(|line| text_width(line)).max().unwrap_or(0) as u16;
 
         let mut cells = Vec::with_capacity(usize::from(width) * usize::from(height));
         for line in lines {
-            for ch in line.chars() {
-                cells.push(Cell::new(ch));
-            }
+            crate::sprite::push_text_cells(&mut cells, line, Color::Default, Color::Default);
             // Pad shorter lines to the image width.
-            for _ in line.chars().count()..width as usize {
+            for _ in text_width(line)..width as usize {
                 cells.push(Cell::transparent());
             }
         }

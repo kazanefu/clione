@@ -93,11 +93,12 @@ pub use schedule::{
 };
 pub use state::State;
 pub use system_param::SystemContext;
-pub use time::{FixedTime, Time, VirtualTime};
+pub use time::{FixedTime, FrameRateLimit, Time, VirtualTime};
 pub use transform::{GlobalTransform, Transform, TransformPlugin, TransformPropagationSet};
 pub use types::{
     ButtonState, Cell, Color, Frame, InputEvent, InputState, Key, KeyCode, KeyboardEvent,
-    KeyboardModifiers, Layer, OutputFrame, Rect, Size, TerminalSize,
+    KeyboardModifiers, Layer, MouseButton, MouseEvent, MouseEventKind, OutputFrame, Rect, Size,
+    TerminalSize, char_width, text_width,
 };
 pub use world::{World, WorldError};
 

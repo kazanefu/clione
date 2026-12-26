@@ -1,0 +1,16 @@
+[package]
+name = "clione_pxphysics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+description = "Falling-sand pixel physics for the Clione game engine"
+readme = "README.md"
+keywords = ["game-engine", "gamedev", "falling-sand", "physics"]
+categories = ["game-development", "simulation"]
+
+[dependencies]
+clione_core.workspace = true
+clione_render.workspace = true

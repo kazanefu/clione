@@ -1,6 +1,6 @@
 //! Terminal input and output for the Clione game engine.
 //!
-//! - [`TerminalInputPlugin`] reads keys, pasted text, and resizes and sends them as
+//! - [`TerminalInputPlugin`] reads keys, the mouse, pasted text, and resizes and sends them as
 //!   [`InputEvent`](clione_core::InputEvent) messages.
 //! - [`TerminalRenderPlugin`] displays the
 //!   [`OutputFrame`](clione_core::OutputFrame), writing only the cells that
@@ -16,8 +16,9 @@
 mod readme {}
 
 mod input;
-mod plugin;
 mod render;
 
 pub use input::{TerminalInput, TerminalInputPlugin, TerminalInputSet, TerminalInputSetupSet};
-pub use render::{TerminalRenderPlugin, TerminalRenderSet, TerminalRenderer};
+pub use render::{
+    TerminalOutput, TerminalRenderPlugin, TerminalRenderSet, TerminalRenderer, terminal_size,
+};

@@ -26,21 +26,36 @@ app.run();
 alternate screen, hides the cursor, and disables line wrapping. After the first frame,
 only cells that changed are written.
 
+- Frames are written on a separate thread. If the terminal is slower than the game, frames
+  are skipped, and the latest one is always shown. The `TerminalOutput` resource controls
+  the thread.
+- Every frame is a synchronized update, so terminals that support it show no tearing.
+- Cells outside the terminal are not written, and a resized terminal is redrawn.
+- Characters that are two columns wide cover the next cell, which must have no glyph or
+  `Cell::WIDE_TAIL`.
+- Panic messages are printed after the terminal is restored, so they stay readable.
+
+`terminal_size` returns the size of the terminal, for example for the output frame.
+
 `TerminalRenderer` can also be used on its own with any `std::io::Write`.
 
 ## Input
 
 `TerminalInputPlugin` polls the terminal in every `PreInput` stage without blocking and
 sends `InputEvent` messages. Add `clione_input::InputPlugin` before it to get the
-`KeyboardInput` and `TextInput` resources.
+`KeyboardInput`, `MouseInput`, and `TextInput` resources.
 
 - A typed character produces a keyboard event and, unless Control or Alt is held, a
   `Text` event.
 - At most 256 terminal events are handled per tick, so sustained input cannot block the
   game.
+- The mouse is reported while `InputSettings::mouse_capture` is enabled.
+- Focus changes are reported, and held keys are released when the focus is lost.
 - Kitty keyboard enhancement and bracketed paste are requested when raw mode starts.
   Terminals without them still report ordinary key events. The terminal does not confirm
-  the request, so `InputSettings::capabilities` may be too optimistic.
+  the request, so `capabilities.key_code` in `InputSettings` may be too optimistic.
+  `capabilities.key_release` is reliable: outside Windows, it is `Unknown` until the first
+  release arrives.
 
 ### Input modes
 

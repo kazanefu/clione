@@ -105,7 +105,10 @@ impl Color {
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cell {
-    /// The displayed character, which should be one column wide.
+    /// The displayed character.
+    ///
+    /// A character that is two columns wide also covers the next cell, which must
+    /// contain [`Cell::WIDE_TAIL`] or no glyph. See [`char_width`].
     ///
     /// `None` keeps the glyph of a lower layer when cells are composited into an
     /// [`OutputFrame`].
@@ -127,6 +130,12 @@ impl Default for Cell {
 }
 
 impl Cell {
+    /// The glyph of the cell covered by the right half of a wide character.
+    ///
+    /// It hides the glyphs of lower layers there. Without the wide character to its
+    /// left it is displayed as a space.
+    pub const WIDE_TAIL: char = '\0';
+
     /// Creates a cell with a character and default colors.
     pub const fn new(character: char) -> Self {
         Self {
@@ -303,6 +312,17 @@ impl OutputFrame {
         }
     }
 
+    /// Changes the size and makes the frame transparent.
+    pub fn resize(&mut self, size: Size) {
+        let len = usize::from(size.width) * usize::from(size.height);
+        self.frame.size = size;
+        self.frame.cells.resize(len, Cell::transparent());
+        self.glyph_order.resize(len, (i32::MIN, i32::MIN));
+        self.background_order.resize(len, (i32::MIN, i32::MIN));
+        self.foreground_order.resize(len, (i32::MIN, i32::MIN));
+        self.clear();
+    }
+
     /// Forgets all recorded ranks without changing the cells.
     pub fn refresh_rendered_order(&mut self) {
         self.glyph_order.fill((i32::MIN, i32::MIN));
@@ -394,9 +414,12 @@ impl OutputFrame {
 }
 
 mod input;
+mod width;
 pub use input::{
     ButtonState, InputEvent, InputState, Key, KeyCode, KeyboardEvent, KeyboardModifiers,
+    MouseButton, MouseEvent, MouseEventKind,
 };
+pub use width::{char_width, text_width};
 
 /// The size of a terminal.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

@@ -1,10 +1,9 @@
-use std::io::Stdout;
-
 use clione_core::*;
 
-use crate::TerminalRenderer;
+use super::panic_report::DeferredPanics;
+use crate::{TerminalOutput, TerminalRenderer};
 
-/// The set that writes the output frame to the terminal, in `Render`.
+/// The set that hands the output frame to the terminal, in `Render`.
 pub struct TerminalRenderSet;
 
 impl SystemSet for TerminalRenderSet {}
@@ -15,32 +14,50 @@ impl SystemSet for TerminalRenderSet {}
 /// and disables line wrapping. The previous state is restored when the application
 /// exits, followed by a short input status report on standard error.
 ///
+/// Frames are written on a separate thread, see [`TerminalOutput`]. A failure to write
+/// requests [`AppExit`] and is reported on standard error after the exit.
+///
+/// Panic messages are held back while the alternate screen is active and printed after
+/// the terminal is restored. Panic hooks installed before the plugin do not run for
+/// these panics, unless the program is compiled with `panic = "abort"`.
+///
 /// The [`OutputFrame`] resource must exist, for example from
 /// `clione_render::DefaultRenderPlugin`.
 ///
 /// # Panics
 ///
-/// Building the plugin or rendering panics if standard output cannot be written.
+/// Building the plugin panics if standard output cannot be written.
 pub struct TerminalRenderPlugin;
 
 impl Plugin for TerminalRenderPlugin {
     fn build(&self, app: &mut App) {
-        let stdout = std::io::stdout();
-        let mut renderer = TerminalRenderer::new(stdout);
+        // Also enables escape sequences in older Windows consoles.
+        #[cfg(windows)]
+        let _ = crossterm::ansi_support::supports_ansi();
+
+        let mut renderer = TerminalRenderer::new(std::io::stdout());
+        renderer.set_synchronized(true);
         renderer.disable_wrap().expect("failed to disable wrap");
         renderer
             .enter_alternate_screen()
             .expect("failed to enter alternate screen");
         renderer.hide_cursor().expect("failed to hide cursor");
-        app.insert_resource(renderer);
+        let output = TerminalOutput::start(
+            renderer,
+            crate::terminal_size().ok(),
+            Some(DeferredPanics::new()),
+        )
+        .expect("failed to start the terminal output thread");
+        app.insert_resource(output);
         app.add_systems_in_set(ScheduleStage::Render, TerminalRenderSet, render)
             .expect("terminal rendering system must be registered once");
         app.add_exit_hook(|world| {
-            let restore_error = world
-                .resource_mut::<TerminalRenderer<Stdout>>()
-                .and_then(|renderer| renderer.restore_terminal().err());
-            if let Some(error) = restore_error {
-                eprintln!("clione_terminal: failed to restore terminal: {error}");
+            let output_error = world.resource_mut::<TerminalOutput>().and_then(|output| {
+                output.close();
+                output.take_error()
+            });
+            if let Some(error) = output_error {
+                eprintln!("clione_terminal: output failed: {error}");
             }
             let input_error = world
                 .resource::<crate::TerminalInput>()
@@ -57,11 +74,28 @@ impl Plugin for TerminalRenderPlugin {
 }
 
 fn render(ctx: &mut SystemContext) {
-    let Some(renderer) = ctx.resource_mut::<TerminalRenderer<Stdout>>() else {
+    let resized = ctx.message_reader::<InputEvent>().and_then(|mut reader| {
+        reader
+            .read()
+            .filter_map(|event| match event {
+                InputEvent::Resize(size) => Some(*size),
+                _ => None,
+            })
+            .last()
+    });
+    let Some(output) = ctx.resource::<TerminalOutput>() else {
         return;
     };
-    let frame = ctx.resource::<OutputFrame>().unwrap();
-    renderer
-        .render(&frame.frame)
-        .expect("failed to render frame");
+    if let Some(size) = resized {
+        output.set_terminal_size(size);
+    }
+    let frame = ctx
+        .resource::<OutputFrame>()
+        .expect("OutputFrame not found");
+    output.submit(&frame.frame);
+    if output.is_stopped()
+        && let Some(exit) = ctx.resource_mut::<AppExit>()
+    {
+        exit.request();
+    }
 }

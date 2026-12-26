@@ -2,10 +2,19 @@ use std::collections::HashSet;
 
 use clione_core::{ButtonState, InputEvent, InputState, Key, KeyCode};
 
+use crate::{InputSettings, KeyCodeSupport};
+
 /// A resource with the state of all keys in the current tick.
 ///
-/// Keys can be looked up by [`Key`] or by [`KeyCode`]. Key repeat counts as a new
-/// press.
+/// Keys can be looked up by [`Key`] or by [`KeyCode`]. A key that is pressed and
+/// released within one tick is both just pressed and just released.
+///
+/// By default, key repeat counts as a new press, and `Key::Char('a')` and
+/// `Key::Char('A')` are different keys. Games usually want neither, see
+/// [`InputSettings::ignore_key_repeat`](crate::InputSettings::ignore_key_repeat) and
+/// [`InputSettings::ignore_letter_case`](crate::InputSettings::ignore_letter_case).
+///
+/// All keys are released when the terminal loses the keyboard focus.
 ///
 /// Not every terminal reports key releases. Without them, a key stays
 /// [`pressed`](Self::pressed) after its first press, so check
@@ -26,6 +35,31 @@ pub struct KeyboardInput {
     /// Keys that were released this tick.
     just_released: HashSet<Key>,
     quit_requested: bool,
+    ignore_repeat: bool,
+    ignore_letter_case: bool,
+}
+
+/// Returns the lowercase form of a letter, and other keys unchanged.
+fn lowercase(key: Key) -> Key {
+    match key {
+        Key::Char(character) => Key::Char(single(character.to_lowercase(), character)),
+        key => key,
+    }
+}
+
+fn uppercase(key: Key) -> Key {
+    match key {
+        Key::Char(character) => Key::Char(single(character.to_uppercase(), character)),
+        key => key,
+    }
+}
+
+/// Returns the only item, or `original` if the conversion yields several characters.
+fn single(mut converted: impl Iterator<Item = char>, original: char) -> char {
+    match (converted.next(), converted.next()) {
+        (Some(character), None) => character,
+        _ => original,
+    }
 }
 
 /// A value that identifies a key in [`KeyboardInput`]: a [`Key`] or a [`KeyCode`].
@@ -67,13 +101,19 @@ impl KeyIdentifier for KeyCode {
 
 impl KeyIdentifier for Key {
     fn pressed(&self, keyboard_input: &KeyboardInput) -> bool {
-        keyboard_input.pressed.contains(self)
+        keyboard_input
+            .pressed
+            .contains(&keyboard_input.normalize(*self))
     }
     fn just_pressed(&self, keyboard_input: &KeyboardInput) -> bool {
-        keyboard_input.just_pressed.contains(self)
+        keyboard_input
+            .just_pressed
+            .contains(&keyboard_input.normalize(*self))
     }
     fn just_released(&self, keyboard_input: &KeyboardInput) -> bool {
-        keyboard_input.just_released.contains(self)
+        keyboard_input
+            .just_released
+            .contains(&keyboard_input.normalize(*self))
     }
 }
 
@@ -99,36 +139,58 @@ impl KeyboardInput {
     pub fn quit_requested(&self) -> bool {
         self.quit_requested
     }
+
+    /// Applies the settings that affect how events are interpreted.
+    pub(crate) fn configure(&mut self, settings: &InputSettings) {
+        // Without release events, a repeat cannot be told from a new press.
+        self.ignore_repeat = settings.ignore_key_repeat
+            && settings.capabilities.key_release == KeyCodeSupport::Supported;
+        self.ignore_letter_case = settings.ignore_letter_case;
+    }
+
+    fn normalize(&self, key: Key) -> Key {
+        if self.ignore_letter_case {
+            lowercase(key)
+        } else {
+            key
+        }
+    }
+
     pub(crate) fn press_code(&mut self, key: Option<KeyCode>) {
-        let Some(key) = key else {
-            return;
-        };
-        self.pressed_codes.insert(key);
-        self.just_released_codes.remove(&key);
-        self.just_pressed_codes.insert(key);
+        if let Some(key) = key
+            && (self.pressed_codes.insert(key) || !self.ignore_repeat)
+        {
+            self.just_pressed_codes.insert(key);
+        }
     }
 
     pub(crate) fn release_code(&mut self, key: Option<KeyCode>) {
-        let Some(key) = key else {
-            return;
-        };
-        if self.pressed_codes.remove(&key) {
-            self.just_pressed_codes.remove(&key);
+        if let Some(key) = key
+            && self.pressed_codes.remove(&key)
+        {
             self.just_released_codes.insert(key);
         }
     }
 
     pub(crate) fn press(&mut self, key: Key) {
-        self.pressed.insert(key);
-        self.just_released.remove(&key);
-        self.just_pressed.insert(key);
+        let key = self.normalize(key);
+        if self.pressed.insert(key) || !self.ignore_repeat {
+            self.just_pressed.insert(key);
+        }
     }
 
     pub(crate) fn release(&mut self, key: Key) {
-        if self.pressed.remove(&key) {
-            self.just_pressed.remove(&key);
-            self.just_released.insert(key);
+        // Shift or Caps Lock may have changed since the key was pressed.
+        for key in [key, lowercase(key), uppercase(key)] {
+            if self.pressed.remove(&key) {
+                self.just_released.insert(key);
+            }
         }
+    }
+
+    fn release_all(&mut self) {
+        self.just_released.extend(self.pressed.drain());
+        self.just_released_codes.extend(self.pressed_codes.drain());
     }
 
     /// Clears the state that only lasts for one tick.
@@ -153,7 +215,8 @@ impl KeyboardInput {
                 }
             },
             InputEvent::Quit => self.quit_requested = true,
-            InputEvent::Text(_) | InputEvent::Resize(_) => {}
+            InputEvent::FocusLost => self.release_all(),
+            _ => {}
         }
     }
 }

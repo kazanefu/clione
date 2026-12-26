@@ -7,6 +7,7 @@
 //! - [`Sprite`] shows a shared [`ImageSource`]: an [`Image`] or an [`ImageAtlas`].
 //! - [`TextSprite`] shows a single line of text.
 //! - [`CellsSprite`] owns its cells.
+//! - [`PixelCanvas`] shows pixels, two in each cell.
 //!
 //! This crate does not write to the terminal; `clione_terminal` displays the frame.
 //!
@@ -23,6 +24,7 @@ mod camera;
 mod image;
 mod plugin;
 mod render_systems;
+mod resize;
 mod sprite;
 
 #[cfg(test)]
@@ -32,4 +34,5 @@ pub use camera::Camera;
 pub use image::{Image, ImageAtlas, ImageSource};
 pub use plugin::{DefaultRenderPlugin, RenderFrameClearSet, RenderSpritesSet};
 pub use render_systems::{clear_output_frame, render_sprite};
-pub use sprite::{CellsSprite, RenderableSprite, Sprite, TextSprite};
+pub use resize::FrameResizePlugin;
+pub use sprite::{CellsSprite, PixelCanvas, RenderableSprite, Sprite, TextSprite};

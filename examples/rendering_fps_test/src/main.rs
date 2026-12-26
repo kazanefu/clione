@@ -27,6 +27,11 @@ impl Plugin for DefaultPlugin {
             .add_plugins(clione::clione_input::InputPlugin)
             .add_plugins(clione::clione_terminal::TerminalInputPlugin);
         app.add_plugins(clione::clione_terminal::TerminalRenderPlugin);
+        // The terminal is written on another thread. Wait for it, so that the frame
+        // rate includes the writing.
+        app.add_systems(ScheduleStage::Render, |ctx: &mut SystemContext| {
+            ctx.resource::<TerminalOutput>().unwrap().flush();
+        });
     }
 }
 

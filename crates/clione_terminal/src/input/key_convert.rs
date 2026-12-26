@@ -1,7 +1,11 @@
-use clione_core::{ButtonState, InputEvent, Key, KeyCode, KeyboardEvent, KeyboardModifiers};
+use clione_core::{
+    ButtonState, InputEvent, Key, KeyCode, KeyboardEvent, KeyboardModifiers, MouseButton,
+    MouseEvent, MouseEventKind, Vec2i,
+};
 use crossterm::event::{
     Event, KeyCode as CrosstermKeyCode, KeyEvent as CrosstermKeyEvent, KeyEventKind, KeyEventState,
-    KeyModifiers as CrosstermModifiers,
+    KeyModifiers as CrosstermModifiers, MouseButton as CrosstermMouseButton,
+    MouseEvent as CrosstermMouseEvent, MouseEventKind as CrosstermMouseEventKind,
 };
 
 pub(crate) fn convert_key_event(event: CrosstermKeyEvent) -> Option<InputEvent> {
@@ -11,19 +15,7 @@ pub(crate) fn convert_key_event(event: CrosstermKeyEvent) -> Option<InputEvent> 
         KeyEventKind::Press | KeyEventKind::Repeat => ButtonState::Pressed,
     };
 
-    let mut modifiers = KeyboardModifiers::default();
-    for (terminal, clione) in [
-        (CrosstermModifiers::SHIFT, KeyboardModifiers::SHIFT),
-        (CrosstermModifiers::CONTROL, KeyboardModifiers::CONTROL),
-        (CrosstermModifiers::ALT, KeyboardModifiers::ALT),
-        (CrosstermModifiers::SUPER, KeyboardModifiers::SUPER),
-        (CrosstermModifiers::HYPER, KeyboardModifiers::HYPER),
-        (CrosstermModifiers::META, KeyboardModifiers::META),
-    ] {
-        if event.modifiers.contains(terminal) {
-            modifiers |= clione;
-        }
-    }
+    let mut modifiers = convert_modifiers(event.modifiers);
     if event.state.contains(KeyEventState::CAPS_LOCK) {
         modifiers |= KeyboardModifiers::CAPS_LOCK;
     }
@@ -42,10 +34,49 @@ pub(crate) fn convert_key_event(event: CrosstermKeyEvent) -> Option<InputEvent> 
     }))
 }
 
+fn convert_modifiers(terminal_modifiers: CrosstermModifiers) -> KeyboardModifiers {
+    let mut modifiers = KeyboardModifiers::default();
+    for (terminal, clione) in [
+        (CrosstermModifiers::SHIFT, KeyboardModifiers::SHIFT),
+        (CrosstermModifiers::CONTROL, KeyboardModifiers::CONTROL),
+        (CrosstermModifiers::ALT, KeyboardModifiers::ALT),
+        (CrosstermModifiers::SUPER, KeyboardModifiers::SUPER),
+        (CrosstermModifiers::HYPER, KeyboardModifiers::HYPER),
+        (CrosstermModifiers::META, KeyboardModifiers::META),
+    ] {
+        if terminal_modifiers.contains(terminal) {
+            modifiers |= clione;
+        }
+    }
+    modifiers
+}
+
+fn convert_mouse_event(event: CrosstermMouseEvent) -> MouseEvent {
+    let button = |button| match button {
+        CrosstermMouseButton::Left => MouseButton::Left,
+        CrosstermMouseButton::Right => MouseButton::Right,
+        CrosstermMouseButton::Middle => MouseButton::Middle,
+    };
+    let kind = match event.kind {
+        CrosstermMouseEventKind::Down(pressed) => MouseEventKind::Pressed(button(pressed)),
+        CrosstermMouseEventKind::Up(released) => MouseEventKind::Released(button(released)),
+        CrosstermMouseEventKind::Moved | CrosstermMouseEventKind::Drag(_) => MouseEventKind::Moved,
+        CrosstermMouseEventKind::ScrollUp => MouseEventKind::Scrolled(Vec2i::new(0, -1)),
+        CrosstermMouseEventKind::ScrollDown => MouseEventKind::Scrolled(Vec2i::new(0, 1)),
+        CrosstermMouseEventKind::ScrollLeft => MouseEventKind::Scrolled(Vec2i::new(-1, 0)),
+        CrosstermMouseEventKind::ScrollRight => MouseEventKind::Scrolled(Vec2i::new(1, 0)),
+    };
+    MouseEvent {
+        position: Vec2i::new(i32::from(event.column), i32::from(event.row)),
+        kind,
+        modifiers: convert_modifiers(event.modifiers),
+    }
+}
+
 /// Appends the Clione events for one crossterm event.
 ///
 /// A typed character produces a key event and a text event. Ctrl-C produces a key
-/// event and [`InputEvent::Quit`].
+/// event and [`InputEvent::Quit`]. Consecutive mouse movements are merged.
 pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
     match event {
         Event::Key(key_event) => {
@@ -76,7 +107,20 @@ pub(crate) fn convert_event(event: Event, buffer: &mut Vec<InputEvent>) {
         Event::Resize(width, height) => {
             buffer.push(InputEvent::Resize(clione_core::Size::new(width, height)));
         }
-        _ => {}
+        Event::Mouse(mouse_event) => {
+            let mouse = convert_mouse_event(mouse_event);
+            match buffer.last_mut() {
+                Some(InputEvent::Mouse(last))
+                    if last.kind == MouseEventKind::Moved
+                        && mouse.kind == MouseEventKind::Moved =>
+                {
+                    *last = mouse;
+                }
+                _ => buffer.push(InputEvent::Mouse(mouse)),
+            }
+        }
+        Event::FocusGained => buffer.push(InputEvent::FocusGained),
+        Event::FocusLost => buffer.push(InputEvent::FocusLost),
     }
 }
 
@@ -249,6 +293,52 @@ mod tests {
         assert_eq!(
             buffer,
             vec![InputEvent::Resize(clione_core::Size::new(120, 40))]
+        );
+    }
+
+    #[test]
+    fn converts_mouse_events_and_merges_movements() {
+        let mouse = |column, row, kind| {
+            Event::Mouse(CrosstermMouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::SHIFT,
+            })
+        };
+        let mut buffer = Vec::new();
+        for event in [
+            mouse(1, 1, CrosstermMouseEventKind::Moved),
+            mouse(
+                2,
+                3,
+                CrosstermMouseEventKind::Drag(CrosstermMouseButton::Left),
+            ),
+            mouse(
+                2,
+                3,
+                CrosstermMouseEventKind::Up(CrosstermMouseButton::Left),
+            ),
+            mouse(2, 3, CrosstermMouseEventKind::ScrollUp),
+            Event::FocusLost,
+        ] {
+            convert_event(event, &mut buffer);
+        }
+        let expected = |kind| {
+            InputEvent::Mouse(MouseEvent {
+                position: Vec2i::new(2, 3),
+                kind,
+                modifiers: KeyboardModifiers::SHIFT,
+            })
+        };
+        assert_eq!(
+            buffer,
+            vec![
+                expected(MouseEventKind::Moved),
+                expected(MouseEventKind::Released(MouseButton::Left)),
+                expected(MouseEventKind::Scrolled(Vec2i::new(0, -1))),
+                InputEvent::FocusLost,
+            ]
         );
     }
 }

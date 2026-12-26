@@ -248,6 +248,11 @@ app.add_systems_in_set(ScheduleStage::Update, GameplaySet, update_system)
 `FixedTime` の蓄積時間が step を超えた回数だけ FixedUpdate が実行されます。
 `Time`、`VirtualTime`、`FixedTime` はゲーム速度、一時停止、固定刻みの制御に使います。
 
+`FixedUpdate`の処理が重いときは、`FixedTime::set_max_steps`で1 tickあたりの回数に上限を付けると、
+ゲームが止まる代わりにシミュレーションが遅くなります。
+
+`App::run`の速度は`FrameRateLimit` Resourceで制限できます。`DefaultPlugin`は60 FPSに設定します。
+
 ## 直接 World / Schedule を使う
 
 App が不要なライブラリやテストでは、World と Schedule を直接組み合わせられます。
@@ -292,3 +297,4 @@ let _ = (event, TerminalSize(Size::new(80, 24)), Layer(1));
 - [衝突判定](../crates/clione_collision/README.md)
 - [画像ファイル](../crates/clione_image/README.md)
 - [音声](../crates/clione_audio/README.md)
+- [ピクセル物理](../crates/clione_pxphysics/README.md)

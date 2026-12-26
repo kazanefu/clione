@@ -1,8 +1,9 @@
 use crate::{
-    FixedTime, IntoScheduleTarget, Plugin, ReadOnlySystem, Schedule, ScheduleError, ScheduleStage,
-    State, System, SystemId, SystemSet, Time, VirtualTime, World, schedule::IntoSystem,
+    FixedTime, FrameRateLimit, IntoScheduleTarget, Plugin, ReadOnlySystem, Schedule, ScheduleError,
+    ScheduleStage, State, System, SystemId, SystemSet, Time, VirtualTime, World,
+    schedule::IntoSystem,
 };
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 type ExitHook = Box<dyn FnMut(&mut World)>;
 
@@ -58,14 +59,15 @@ impl Default for App {
 impl App {
     /// Creates an application with an empty schedule.
     ///
-    /// The world contains the [`AppExit`], [`Time`], [`VirtualTime`], and
-    /// [`FixedTime`] resources.
+    /// The world contains the [`AppExit`], [`Time`], [`VirtualTime`],
+    /// [`FixedTime`], and [`FrameRateLimit`] resources.
     pub fn new() -> Self {
         let mut world = World::new();
         world.insert_resource(AppExit::default());
         world.insert_resource(Time::default());
         world.insert_resource(VirtualTime::default());
         world.insert_resource(FixedTime::default());
+        world.insert_resource(FrameRateLimit::default());
         Self {
             world,
             schedule: Schedule::new(),
@@ -317,14 +319,24 @@ impl App {
 
     /// Runs ticks until an [`AppExit`] request is received, then calls the exit hooks.
     ///
-    /// Ticks run back to back; the frame rate is not limited.
+    /// Ticks run back to back unless the [`FrameRateLimit`] resource sets a limit.
     pub fn run(&mut self) {
+        let mut next_tick = Instant::now();
         while !self
             .world
             .resource::<AppExit>()
             .is_some_and(AppExit::is_requested)
         {
             self.update();
+
+            let limit = self.world.resource::<FrameRateLimit>();
+            let interval = limit.map_or(Duration::ZERO, |limit| limit.min_interval);
+            let now = Instant::now();
+            // Ticks that took too long are not caught up later.
+            next_tick = (next_tick + interval).max(now);
+            if next_tick > now {
+                std::thread::sleep(next_tick - now);
+            }
         }
         for hook in &mut self.exit_hooks {
             hook(&mut self.world);

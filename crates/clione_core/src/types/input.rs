@@ -1,4 +1,4 @@
-use crate::types::Size;
+use crate::{math::Vec2i, types::Size};
 
 /// The logical key of a keyboard event, as affected by layout and modifiers.
 ///
@@ -87,7 +87,7 @@ impl std::ops::BitOrAssign for KeyboardModifiers {
     }
 }
 
-/// Whether a key event reports a press or a release.
+/// Whether an event reports a press or a release.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ButtonState {
     /// The key was pressed or repeated.
@@ -111,8 +111,48 @@ pub struct KeyboardEvent {
     pub state: ButtonState,
 }
 
+/// A mouse button.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MouseButton {
+    /// The left button.
+    Left,
+    /// The right button.
+    Right,
+    /// The middle button or wheel button.
+    Middle,
+}
+
+/// What happened in a [`MouseEvent`].
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MouseEventKind {
+    /// A button was pressed.
+    Pressed(MouseButton),
+    /// A button was released.
+    Released(MouseButton),
+    /// The pointer moved, with or without a held button.
+    Moved,
+    /// The wheel was turned by this number of steps.
+    ///
+    /// Positive values scroll right and down.
+    Scrolled(Vec2i),
+}
+
+/// A mouse action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MouseEvent {
+    /// The terminal cell under the pointer, with `(0, 0)` at the top left.
+    pub position: Vec2i,
+    /// What happened.
+    pub kind: MouseEventKind,
+    /// The modifier keys held during the event.
+    pub modifiers: KeyboardModifiers,
+}
+
 /// An input event independent of the terminal protocol.
+///
+/// More events may be added, so a `match` needs a wildcard arm.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum InputEvent {
     /// A key was pressed or released.
     Keyboard(KeyboardEvent),
@@ -120,13 +160,21 @@ pub enum InputEvent {
     ///
     /// Typing a character produces this in addition to a keyboard event.
     Text(String),
+    /// The mouse was used.
+    Mouse(MouseEvent),
     /// The terminal size changed.
     Resize(Size),
+    /// The terminal window gained the keyboard focus.
+    FocusGained,
+    /// The terminal window lost the keyboard focus.
+    ///
+    /// Releases of held keys and buttons are not reported afterwards.
+    FocusLost,
     /// The input source requested termination.
     Quit,
 }
 
-/// The state of a key during the current tick.
+/// The state of a key or mouse button during the current tick.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InputState {
     /// The key was pressed this tick.

@@ -2,8 +2,9 @@ use std::io;
 
 use clione_input::InputMode;
 use crossterm::event::{
-    DisableBracketedPaste, EnableBracketedPaste, KeyboardEnhancementFlags,
-    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableFocusChange, EnableMouseCapture, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+    PushKeyboardEnhancementFlags,
 };
 
 /// Tracks the terminal modes enabled for input and restores them when dropped.
@@ -16,6 +17,8 @@ pub(super) struct RawModeGuard {
     keyboard_enhancement_supported: Option<bool>,
     bracketed_paste_active: bool,
     bracketed_paste_supported: Option<bool>,
+    focus_change_active: bool,
+    mouse_capture_active: bool,
 }
 
 impl RawModeGuard {
@@ -54,6 +57,22 @@ impl RawModeGuard {
             &mut self.bracketed_paste_active,
             || crossterm::execute!(std::io::stdout(), EnableBracketedPaste),
         )?);
+        enable_optional_mode(&mut self.focus_change_active, || {
+            crossterm::execute!(std::io::stdout(), EnableFocusChange)
+        })?;
+        Ok(())
+    }
+
+    /// Enables or disables mouse events. They are always disabled outside raw mode.
+    pub(super) fn set_mouse_capture(&mut self, enabled: bool) -> io::Result<()> {
+        if enabled && self.raw_mode_active {
+            enable_optional_mode(&mut self.mouse_capture_active, || {
+                crossterm::execute!(std::io::stdout(), EnableMouseCapture)
+            })?;
+        } else if self.mouse_capture_active {
+            crossterm::execute!(std::io::stdout(), DisableMouseCapture)?;
+            self.mouse_capture_active = false;
+        }
         Ok(())
     }
 
@@ -78,28 +97,45 @@ impl RawModeGuard {
     /// Restores every active mode, returning the first error.
     fn disable(&mut self) -> io::Result<()> {
         let mut first_error = None;
-        if self.bracketed_paste_active {
-            match crossterm::execute!(std::io::stdout(), DisableBracketedPaste) {
-                Ok(()) => self.bracketed_paste_active = false,
-                Err(error) => first_error = Some(error),
-            }
-        }
-        if self.keyboard_enhancement_active {
-            match crossterm::execute!(std::io::stdout(), PopKeyboardEnhancementFlags) {
-                Ok(()) => self.keyboard_enhancement_active = false,
-                Err(error) if first_error.is_none() => first_error = Some(error),
-                Err(_) => {}
-            }
-        }
-
-        if self.raw_mode_active {
-            match crossterm::terminal::disable_raw_mode() {
-                Ok(()) => self.raw_mode_active = false,
-                Err(error) if first_error.is_none() => first_error = Some(error),
-                Err(_) => {}
-            }
-        }
+        // On Windows the mouse mode restores the console mode that was active before
+        // it, so it must end before raw mode does.
+        disable_mode(&mut self.mouse_capture_active, &mut first_error, || {
+            crossterm::execute!(std::io::stdout(), DisableMouseCapture)
+        });
+        disable_mode(&mut self.focus_change_active, &mut first_error, || {
+            crossterm::execute!(std::io::stdout(), DisableFocusChange)
+        });
+        disable_mode(&mut self.bracketed_paste_active, &mut first_error, || {
+            crossterm::execute!(std::io::stdout(), DisableBracketedPaste)
+        });
+        disable_mode(
+            &mut self.keyboard_enhancement_active,
+            &mut first_error,
+            || crossterm::execute!(std::io::stdout(), PopKeyboardEnhancementFlags),
+        );
+        disable_mode(
+            &mut self.raw_mode_active,
+            &mut first_error,
+            crossterm::terminal::disable_raw_mode,
+        );
         first_error.map_or(Ok(()), Err)
+    }
+}
+
+/// Disables a mode if it is active, keeping the first error.
+fn disable_mode(
+    active: &mut bool,
+    first_error: &mut Option<io::Error>,
+    disable: impl FnOnce() -> io::Result<()>,
+) {
+    if !*active {
+        return;
+    }
+    match disable() {
+        Ok(()) => *active = false,
+        Err(error) => {
+            first_error.get_or_insert(error);
+        }
     }
 }
 
