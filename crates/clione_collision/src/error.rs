@@ -7,8 +7,10 @@ pub enum CollisionErrorKind {
     NonFiniteBounds,
     /// A circle radius is negative or not finite.
     InvalidCircleRadius,
-    /// Rectangle corners are not finite or are inverted.
-    InvalidRectangleBounds,
+    /// The corners of an axis-aligned box are not finite or are inverted.
+    InvalidAabbBounds,
+    /// A rectangle size is negative or not finite, or its rotation is not finite.
+    InvalidRectangle,
 }
 
 /// A diagnostic message emitted for an invalid collider.

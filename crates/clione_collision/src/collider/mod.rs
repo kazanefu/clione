@@ -1,9 +1,11 @@
+mod aabb;
 mod cells;
 mod circle;
 mod rectangle;
 mod shape;
 
 use crate::CollisionFilter;
+pub use aabb::Aabb;
 pub use cells::Cells;
 pub use circle::Circle;
 use clione_core::Vec2;
@@ -17,6 +19,9 @@ pub struct Collider {
     /// The shape of the collider.
     pub shape: ColliderShape,
     /// The local offset of the collider from its entity's world position.
+    ///
+    /// The offset of a [`Rectangle`] rotates with the entity. Offsets of other
+    /// shapes are not rotated.
     pub offset: Vec2,
     /// The collision-layer membership and filtering rules.
     pub filter: CollisionFilter,

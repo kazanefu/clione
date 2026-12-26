@@ -31,12 +31,37 @@ let image = Image::from_raw_text(" X \nXXX");
 let cells = clione_collision::Cells::from_image(&image);
 ```
 
-`ColliderShape` supports circles, axis-aligned rectangles, and collections of
-unit cells. Collider positions use `GlobalTransform` when available, falling
-back to `Transform` and then the origin. Rotation and scale are not applied to
-collider shapes. Overlap requires positive area, so touching boundaries do not
-count. Collision layers use mutual filtering: both colliders must accept the
-other's membership layers.
+`ColliderShape` supports four shapes:
+
+| Shape | Position | Rotates with the entity |
+|---|---|---|
+| `Circle` | centered at the collider origin | not applicable |
+| `Aabb` | local `min` and `max` corners | no |
+| `Rectangle` | centered at the collider origin | yes |
+| `Cells` | local unit-cell coordinates | no |
+
+`Aabb` is the cheapest box, so prefer it for boxes that never rotate. A
+`Rectangle` takes its full size and an optional rotation that is added to the
+rotation of the entity:
+
+```rust
+use clione_collision::{Collider, ColliderShape, Rectangle};
+use clione_core::Vec2;
+
+let sword = Collider::new(ColliderShape::Rectangle(
+    Rectangle::new(Vec2::new(6.0, 1.0)).with_rotation(0.5),
+))
+.with_offset(Vec2::new(3.0, 0.0));
+```
+
+The offset of a `Rectangle` also rotates with the entity, so the sword above
+swings around the entity position. Offsets of other shapes are not rotated.
+
+Collider positions use `GlobalTransform` when available, falling back to
+`Transform` and then the origin. Scale is not applied to collider shapes.
+Overlap requires positive area, so touching boundaries do not count. Collision
+layers use mutual filtering: both colliders must accept the other's membership
+layers.
 
 The plugin uses a unit-sized spatial hash for broad-phase candidate generation
 by default. Change it through the inserted `SpatialHashConfig` resource; its
@@ -48,7 +73,7 @@ ordering game systems relative to collision detection. Events report
 `Started`, `Persisted`, and `Ended` transitions, including a representative
 world-space point at the midpoint of the collider AABB centers.
 
-Invalid circle radii, inverted rectangle bounds, and non-finite world bounds are
+Invalid circle radii, inverted `Aabb` bounds, invalid rectangle sizes, and non-finite world bounds are
 reported as `CollisionError` messages; zero-area and empty shapes are valid but
 do not collide.
 

@@ -13,7 +13,7 @@ mod plugin;
 mod spatial_hash_config;
 mod state;
 
-pub use collider::{Cells, Circle, Collider, ColliderShape, Rectangle};
+pub use collider::{Aabb, Cells, Circle, Collider, ColliderShape, Rectangle};
 pub use context::CollisionContext;
 pub use detection::colliders_intersect;
 pub use error::{CollisionError, CollisionErrorKind};

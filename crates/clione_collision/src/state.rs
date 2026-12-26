@@ -1,6 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use clione_core::{GlobalTransform, Parent, Query, Transform, Vec2};
+use clione_core::{Entity, GlobalTransform, Parent, Query, Transform, Vec2, sin_cos};
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use crate::{
     Collider, ColliderShape, CollisionContext, CollisionError, CollisionEvent, CollisionPair,
     ParallelCollisionConfig, SpatialHashConfig,
-    detection::{ColliderProxy, colliders_intersect, generate_candidates, shape_aabb},
+    detection::{BroadPhase, Candidate, ColliderProxy, WorldShape, rotate, world_shapes_intersect},
 };
 
 /// Persistent collision data maintained by [`CollisionPlugin`](crate::CollisionPlugin).
@@ -16,13 +16,9 @@ use crate::{
 pub struct CollisionState {
     previous: HashMap<CollisionPair, CollisionContext>,
     current: HashMap<CollisionPair, CollisionContext>,
-    colliders: Vec<ColliderProxy>,
-    spatial_hash: HashMap<clione_core::Vec2i, Vec<usize>>,
-    bucket_pool: Vec<Vec<usize>>,
-    oversized: Vec<usize>,
-    candidates: HashSet<(usize, usize)>,
-    #[cfg(feature = "parallel")]
-    candidate_list: Vec<(usize, usize)>,
+    /// The number of colliders in the previous update, used as a capacity hint.
+    collider_count: usize,
+    broad_phase: BroadPhase,
     #[cfg(feature = "parallel")]
     parallel_results: Vec<Option<(CollisionPair, CollisionContext)>>,
     pub(crate) pending_events: Vec<CollisionEvent>,
@@ -54,94 +50,48 @@ impl CollisionState {
         spatial_hash_config: SpatialHashConfig,
         _parallel_config: ParallelCollisionConfig,
     ) {
-        self.colliders.clear();
         self.pending_errors.clear();
+        let mut colliders = Vec::with_capacity(self.collider_count);
         for (entity, collider) in collider_query.iter() {
-            let local_origin = transform_query.get(entity).map(|t| t.translation);
-            let global_origin = global_query.get(entity).map(GlobalTransform::translation);
-            let entity_origin = if parent_query.get(entity).is_some() {
-                global_origin.or(local_origin)
+            let pose = Pose::new(entity, global_query, transform_query, parent_query);
+            let (origin, axis) = if matches!(collider.shape, ColliderShape::Rectangle(_)) {
+                let axis = pose.axis();
+                (pose.translation() + rotate(collider.offset, axis), axis)
             } else {
-                local_origin.or(global_origin)
-            }
-            .unwrap_or(Vec2::ZERO);
-            let origin = entity_origin + collider.offset;
-            let aabb = match shape_aabb(&collider.shape, origin) {
-                Ok(Some(aabb)) => aabb,
-                Ok(None) => continue,
-                Err(kind) => {
-                    self.pending_errors.push(CollisionError { entity, kind });
-                    continue;
-                }
+                (pose.translation() + collider.offset, Vec2::X)
             };
-            self.colliders.push(ColliderProxy {
-                entity,
-                origin,
-                aabb,
-                filter: collider.filter,
-            });
+            match WorldShape::new(&collider.shape, origin, axis) {
+                Ok(Some(shape)) => colliders.push(ColliderProxy {
+                    entity,
+                    shape,
+                    filter: collider.filter,
+                }),
+                Ok(None) => {}
+                Err(kind) => self.pending_errors.push(CollisionError { entity, kind }),
+            }
         }
+        self.collider_count = colliders.len();
 
-        generate_candidates(
-            &self.colliders,
-            spatial_hash_config.cell_size(),
-            &mut self.spatial_hash,
-            &mut self.bucket_pool,
-            &mut self.oversized,
-            &mut self.candidates,
-        );
+        let candidates = self
+            .broad_phase
+            .update(&colliders, spatial_hash_config.cell_size());
+        let detect = |&(a, b): &Candidate| intersecting_pair(&colliders[a], &colliders[b]);
 
         self.current.clear();
         #[cfg(feature = "parallel")]
-        if self.candidates.len() >= _parallel_config.minimum_candidate_count() {
-            self.candidate_list.clear();
-            self.candidate_list.extend(self.candidates.iter().copied());
-            if self.candidate_list.is_empty() {
-                self.parallel_results.clear();
-            } else {
-                let snapshots: Vec<_> = self
-                    .colliders
-                    .iter()
-                    .map(|proxy| {
-                        let shape = &collider_query
-                            .get(proxy.entity)
-                            .expect("collider query entity remains available")
-                            .shape;
-                        (proxy, shape)
-                    })
-                    .collect();
-                let candidates = &self.candidate_list;
-                let results = &mut self.parallel_results;
-                candidates
-                    .par_iter()
-                    .map(|&(a_index, b_index)| {
-                        let (a, a_shape) = snapshots[a_index];
-                        let (b, b_shape) = snapshots[b_index];
-                        intersecting_pair(*a, a_shape, *b, b_shape)
-                    })
-                    .collect_into_vec(results);
-            }
-
-            for (pair, context) in self.parallel_results.iter().flatten().copied() {
-                self.current.insert(pair, context);
-            }
+        if !candidates.is_empty() && candidates.len() >= _parallel_config.minimum_candidate_count()
+        {
+            candidates
+                .par_iter()
+                .map(detect)
+                .collect_into_vec(&mut self.parallel_results);
+            self.current
+                .extend(self.parallel_results.iter().flatten().copied());
         } else {
-            for &(a_index, b_index) in &self.candidates {
-                if let Some((pair, context)) =
-                    detect_candidate(a_index, b_index, &self.colliders, collider_query)
-                {
-                    self.current.insert(pair, context);
-                }
-            }
+            self.current.extend(candidates.iter().filter_map(detect));
         }
         #[cfg(not(feature = "parallel"))]
-        for &(a_index, b_index) in &self.candidates {
-            if let Some((pair, context)) =
-                detect_candidate(a_index, b_index, &self.colliders, collider_query)
-            {
-                self.current.insert(pair, context);
-            }
-        }
+        self.current.extend(candidates.iter().filter_map(detect));
 
         self.pending_events.clear();
         for (&pair, &context) in &self.current {
@@ -166,38 +116,72 @@ impl CollisionState {
     }
 }
 
-fn detect_candidate<'world>(
-    a_index: usize,
-    b_index: usize,
-    colliders: &[ColliderProxy],
-    collider_query: &Query<'world, &'world Collider>,
-) -> Option<(CollisionPair, CollisionContext)> {
-    let a = colliders[a_index];
-    let b = colliders[b_index];
-    let a_shape = &collider_query
-        .get(a.entity)
-        .expect("collider query entity remains available")
-        .shape;
-    let b_shape = &collider_query
-        .get(b.entity)
-        .expect("collider query entity remains available")
-        .shape;
-    intersecting_pair(a, a_shape, b, b_shape)
+/// The transform that determines where a collider is placed.
+enum Pose<'a> {
+    Local(&'a Transform),
+    Global(&'a GlobalTransform),
+    Origin,
+}
+
+impl<'a> Pose<'a> {
+    fn new(
+        entity: Entity,
+        global_query: &Query<'a, &'a GlobalTransform>,
+        transform_query: &Query<'a, &'a Transform>,
+        parent_query: &Query<'a, &'a Parent>,
+    ) -> Self {
+        let local = || transform_query.get(entity).map(Self::Local);
+        let global = || global_query.get(entity).map(Self::Global);
+        // The local transform of a root entity is newer than its global one,
+        // which is propagated before the update stage.
+        if parent_query.get(entity).is_some() {
+            global().or_else(local)
+        } else {
+            local().or_else(global)
+        }
+        .unwrap_or(Self::Origin)
+    }
+
+    fn translation(&self) -> Vec2 {
+        match self {
+            Self::Local(transform) => transform.translation,
+            Self::Global(transform) => transform.translation(),
+            Self::Origin => Vec2::ZERO,
+        }
+    }
+
+    /// Returns the unit direction of the rotated X axis, ignoring scale.
+    fn axis(&self) -> Vec2 {
+        match self {
+            Self::Local(transform) if transform.rotation != 0.0 => {
+                let (sin, cos) = sin_cos(transform.rotation);
+                Vec2::new(cos, sin)
+            }
+            Self::Global(transform) => {
+                let axis = transform.affine().matrix2.x_axis;
+                let length = axis.length();
+                if length == 0.0 {
+                    Vec2::X
+                } else {
+                    axis / length
+                }
+            }
+            Self::Local(_) | Self::Origin => Vec2::X,
+        }
+    }
 }
 
 fn intersecting_pair(
-    a: ColliderProxy,
-    a_shape: &ColliderShape,
-    b: ColliderProxy,
-    b_shape: &ColliderShape,
+    a: &ColliderProxy,
+    b: &ColliderProxy,
 ) -> Option<(CollisionPair, CollisionContext)> {
-    if !colliders_intersect(a_shape, a.origin, b_shape, b.origin) {
+    if !world_shapes_intersect(&a.shape, &b.shape) {
         return None;
     }
 
     let pair =
         CollisionPair::new(a.entity, b.entity).expect("broad phase does not produce self-pairs");
-    let point = a.aabb.center() * 0.5 + b.aabb.center() * 0.5;
+    let point = a.shape.bounds.center() * 0.5 + b.shape.bounds.center() * 0.5;
     Some((pair, CollisionContext { point }))
 }
 
@@ -207,8 +191,84 @@ mod tests {
 
     use crate::{
         Circle, Collider, ColliderShape, CollisionError, CollisionErrorKind, CollisionEvent,
-        CollisionPlugin, SpatialHashConfig,
+        CollisionPlugin, CollisionState, Rectangle, SpatialHashConfig,
     };
+
+    fn collision_count(app: &App) -> usize {
+        app.world()
+            .resource::<CollisionState>()
+            .unwrap()
+            .collision_count()
+    }
+
+    /// A long rectangle and a small circle at `target`.
+    fn rectangle_app(offset: Vec2, target: Vec2) -> (App, clione_core::Entity) {
+        let mut app = App::new();
+        app.add_plugins(TransformPlugin)
+            .add_plugins(CollisionPlugin);
+        let world = app.world_mut();
+        let rectangle = world.spawn();
+        world.insert(
+            rectangle,
+            Collider::new(ColliderShape::Rectangle(Rectangle::new(Vec2::new(
+                6.0, 1.0,
+            ))))
+            .with_offset(offset),
+        );
+        world.insert(rectangle, Transform::IDENTITY);
+        let circle = world.spawn();
+        world.insert(
+            circle,
+            Collider::new(ColliderShape::Circle(Circle::new(0.25))),
+        );
+        world.insert(circle, Transform::from_translation(target));
+        (app, rectangle)
+    }
+
+    #[test]
+    fn rectangles_follow_entity_rotation() {
+        let (mut app, rectangle) = rectangle_app(Vec2::ZERO, Vec2::splat(1.8));
+        app.update_with_delta(std::time::Duration::ZERO);
+        assert_eq!(collision_count(&app), 0);
+
+        app.world_mut()
+            .get_mut::<Transform>(rectangle)
+            .unwrap()
+            .rotation = std::f32::consts::FRAC_PI_4;
+        app.update_with_delta(std::time::Duration::ZERO);
+        assert_eq!(collision_count(&app), 1);
+    }
+
+    #[test]
+    fn rectangle_offsets_rotate_with_the_entity() {
+        let (mut app, rectangle) = rectangle_app(Vec2::new(10.0, 0.0), Vec2::new(0.0, 10.0));
+        app.update_with_delta(std::time::Duration::ZERO);
+        assert_eq!(collision_count(&app), 0);
+
+        app.world_mut()
+            .get_mut::<Transform>(rectangle)
+            .unwrap()
+            .rotation = std::f32::consts::FRAC_PI_2;
+        app.update_with_delta(std::time::Duration::ZERO);
+        assert_eq!(collision_count(&app), 1);
+    }
+
+    #[test]
+    fn rectangles_inherit_parent_rotation_without_scale() {
+        for (target, expected) in [(1.8, 1), (4.0, 0)] {
+            let (mut app, rectangle) = rectangle_app(Vec2::ZERO, Vec2::splat(target));
+            let parent = app.world_mut().spawn();
+            app.world_mut().insert(
+                parent,
+                Transform::new(Vec2::ZERO, std::f32::consts::FRAC_PI_4, Vec2::splat(3.0)),
+            );
+            app.world_mut().add_child(parent, rectangle);
+            // The first update inserts the propagated global transforms.
+            app.update_with_delta(std::time::Duration::ZERO);
+            app.update_with_delta(std::time::Duration::ZERO);
+            assert_eq!(collision_count(&app), expected);
+        }
+    }
 
     #[test]
     fn plugin_emits_started_persisted_and_ended_messages() {

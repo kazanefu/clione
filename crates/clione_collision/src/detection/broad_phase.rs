@@ -1,10 +1,16 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+};
 
 use clione_core::Vec2i;
 
-use crate::detection::{Aabb, ColliderProxy};
+use crate::detection::{Bounds, ColliderProxy};
 
 const MAX_CELLS_PER_COLLIDER: u64 = 4096;
+
+/// Indices of two colliders whose filters match and whose bounds overlap.
+pub(crate) type Candidate = (usize, usize);
 
 #[derive(Clone, Copy)]
 struct CellRange {
@@ -15,80 +21,125 @@ struct CellRange {
     count: u64,
 }
 
-pub(crate) fn generate_candidates(
-    colliders: &[ColliderProxy],
-    cell_size: f32,
-    grid: &mut HashMap<Vec2i, Vec<usize>>,
-    bucket_pool: &mut Vec<Vec<usize>>,
-    oversized: &mut Vec<usize>,
-    candidates: &mut HashSet<(usize, usize)>,
-) {
-    for (_, mut bucket) in grid.drain() {
-        bucket.clear();
-        bucket_pool.push(bucket);
+/// A small multiplicative hasher for grid coordinates.
+///
+/// The keys are not attacker-controlled hash-table inputs, so the default
+/// hasher's collision resistance is not worth its cost for every occupied cell.
+#[derive(Default)]
+struct CellHasher(u64);
+
+impl Hasher for CellHasher {
+    fn finish(&self) -> u64 {
+        // The strongest bits of a product are the high ones, while hash tables
+        // select buckets with the low ones.
+        self.0.rotate_left(26)
     }
-    oversized.clear();
-    candidates.clear();
 
-    for (index, collider) in colliders.iter().enumerate() {
-        let Some(range) = cell_range(collider.aabb, cell_size) else {
-            oversized.push(index);
-            continue;
-        };
-        if range.count > MAX_CELLS_PER_COLLIDER {
-            oversized.push(index);
-            continue;
-        }
-
-        for x in range.min_x..=range.max_x {
-            for y in range.min_y..=range.max_y {
-                let cell = Vec2i::new(x, y);
-                let bucket = grid
-                    .entry(cell)
-                    .or_insert_with(|| bucket_pool.pop().unwrap_or_default());
-                bucket.push(index);
-            }
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(u32::from(byte));
         }
     }
 
-    for bucket in grid.values() {
-        for first in 0..bucket.len() {
-            for second in first + 1..bucket.len() {
-                add_candidate(colliders, bucket[first], bucket[second], candidates);
-            }
-        }
+    fn write_u32(&mut self, value: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(value)).wrapping_mul(0xf135_7aea_2e62_a9c5);
     }
 
-    for &large_index in oversized.iter() {
-        for other_index in 0..colliders.len() {
-            if other_index != large_index {
-                add_candidate(colliders, large_index, other_index, candidates);
-            }
-        }
+    fn write_i32(&mut self, value: i32) {
+        self.write_u32(value as u32);
     }
 }
 
-fn add_candidate(
-    colliders: &[ColliderProxy],
-    first: usize,
-    second: usize,
-    candidates: &mut HashSet<(usize, usize)>,
-) {
-    if first == second || !colliders[first].filter.allows(colliders[second].filter) {
-        return;
-    }
-    candidates.insert(if first < second {
-        (first, second)
-    } else {
-        (second, first)
-    });
+type Grid = HashMap<Vec2i, Vec<usize>, BuildHasherDefault<CellHasher>>;
+
+/// A spatial hash whose buffers are reused between updates.
+#[derive(Default)]
+pub(crate) struct BroadPhase {
+    grid: Grid,
+    bucket_pool: Vec<Vec<usize>>,
+    /// Grid cells covered by each collider, or `None` for oversized colliders.
+    ranges: Vec<Option<CellRange>>,
+    oversized: Vec<usize>,
+    candidates: Vec<Candidate>,
 }
 
-fn cell_range(aabb: Aabb, cell_size: f32) -> Option<CellRange> {
-    let min_x = (aabb.min.x / cell_size).floor();
-    let min_y = (aabb.min.y / cell_size).floor();
-    let max_x = (aabb.max.x / cell_size).ceil() - 1.0;
-    let max_y = (aabb.max.y / cell_size).ceil() - 1.0;
+impl BroadPhase {
+    /// Finds every candidate pair exactly once, in no particular order.
+    pub fn update(&mut self, colliders: &[ColliderProxy], cell_size: f32) -> &[Candidate] {
+        let Self {
+            grid,
+            bucket_pool,
+            ranges,
+            oversized,
+            candidates,
+        } = self;
+        for (_, mut bucket) in grid.drain() {
+            bucket.clear();
+            bucket_pool.push(bucket);
+        }
+        ranges.clear();
+        oversized.clear();
+        candidates.clear();
+
+        for (index, collider) in colliders.iter().enumerate() {
+            let range = cell_range(collider.shape.bounds, cell_size)
+                .filter(|range| range.count <= MAX_CELLS_PER_COLLIDER);
+            ranges.push(range);
+            let Some(range) = range else {
+                oversized.push(index);
+                continue;
+            };
+            for x in range.min_x..=range.max_x {
+                for y in range.min_y..=range.max_y {
+                    grid.entry(Vec2i::new(x, y))
+                        .or_insert_with(|| bucket_pool.pop().unwrap_or_default())
+                        .push(index);
+                }
+            }
+        }
+
+        for (cell, bucket) in grid.iter() {
+            for (position, &first) in bucket.iter().enumerate() {
+                for &second in &bucket[position + 1..] {
+                    if is_candidate(&colliders[first], &colliders[second])
+                        && is_first_shared_cell(*cell, ranges[first], ranges[second])
+                    {
+                        candidates.push((first, second));
+                    }
+                }
+            }
+        }
+
+        for &large in oversized.iter() {
+            for other in 0..colliders.len() {
+                // A pair of oversized colliders is visited from both sides.
+                let is_duplicate = ranges[other].is_none() && other <= large;
+                if !is_duplicate && is_candidate(&colliders[large], &colliders[other]) {
+                    candidates.push((large, other));
+                }
+            }
+        }
+        candidates
+    }
+}
+
+fn is_candidate(a: &ColliderProxy, b: &ColliderProxy) -> bool {
+    a.shape.bounds.overlaps(b.shape.bounds) && a.filter.allows(b.filter)
+}
+
+/// Returns whether `cell` is the minimum corner of the cells shared by two colliders.
+///
+/// Reporting a pair only from that cell avoids a set for removing duplicates.
+fn is_first_shared_cell(cell: Vec2i, a: Option<CellRange>, b: Option<CellRange>) -> bool {
+    a.zip(b)
+        .is_some_and(|(a, b)| cell.x == a.min_x.max(b.min_x) && cell.y == a.min_y.max(b.min_y))
+}
+
+fn cell_range(bounds: Bounds, cell_size: f32) -> Option<CellRange> {
+    let min_x = (bounds.min.x / cell_size).floor();
+    let min_y = (bounds.min.y / cell_size).floor();
+    let max_x = (bounds.max.x / cell_size).ceil() - 1.0;
+    let max_y = (bounds.max.y / cell_size).ceil() - 1.0;
     let min_x = grid_coordinate(min_x)?;
     let min_y = grid_coordinate(min_y)?;
     let max_x = grid_coordinate(max_x)?;
@@ -122,150 +173,123 @@ mod tests {
     use super::*;
     use clione_core::{Entity, Vec2, World};
 
-    use crate::{CollisionFilter, CollisionLayer, CollisionLayers};
+    use crate::{
+        CollisionFilter, CollisionLayer, CollisionLayers,
+        detection::{WorldShape, geometry::Geometry},
+    };
 
-    fn proxy(entity: Entity, aabb: Aabb, filter: CollisionFilter) -> ColliderProxy {
+    fn proxy(
+        entity: Entity,
+        min: Vec2,
+        max: Vec2,
+        filter: CollisionFilter,
+    ) -> ColliderProxy<'static> {
         ColliderProxy {
             entity,
-            origin: Vec2::ZERO,
-            aabb,
+            shape: WorldShape {
+                bounds: Bounds::new(min, max).unwrap(),
+                geometry: Geometry::Aabb,
+            },
             filter,
         }
     }
 
+    fn sorted(candidates: &[Candidate]) -> Vec<Candidate> {
+        let mut candidates: Vec<_> = candidates
+            .iter()
+            .map(|&(a, b)| (a.min(b), a.max(b)))
+            .collect();
+        candidates.sort_unstable();
+        candidates
+    }
+
     #[test]
-    fn spatial_hash_deduplicates_candidates_and_reuses_bucket_storage() {
-        let mut world = World::new();
-        let entities = [world.spawn(), world.spawn(), world.spawn()];
-        let all = CollisionFilter::default();
+    fn candidates_match_an_exhaustive_search_without_duplicates() {
+        let entity = World::new().spawn();
+        let mut seed = 7_u32;
+        let mut random = |max: f32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            max * ((seed >> 8) as f32 / 16_777_216.0)
+        };
+        let colliders: Vec<_> = (0..300)
+            .map(|index| {
+                let min = Vec2::new(random(60.0) - 30.0, random(60.0) - 30.0);
+                // Include several colliders that exceed the cell limit.
+                let scale = if index % 60 == 0 { 100.0 } else { 5.0 };
+                let size = Vec2::new(random(scale) + 0.1, random(scale) + 0.1);
+                proxy(entity, min, min + size, CollisionFilter::default())
+            })
+            .collect();
+        let mut expected = Vec::new();
+        for a in 0..colliders.len() {
+            for b in a + 1..colliders.len() {
+                if colliders[a]
+                    .shape
+                    .bounds
+                    .overlaps(colliders[b].shape.bounds)
+                {
+                    expected.push((a, b));
+                }
+            }
+        }
+
+        let mut broad_phase = BroadPhase::default();
+        for cell_size in [0.5, 1.0, 7.0] {
+            assert_eq!(sorted(broad_phase.update(&colliders, cell_size)), expected);
+        }
+        assert_eq!(sorted(broad_phase.update(&colliders, 0.5)), expected);
+        assert!(broad_phase.oversized.len() > 1);
+    }
+
+    #[test]
+    fn bucket_storage_is_reused() {
+        let entity = World::new().spawn();
+        let filter = CollisionFilter::default();
         let colliders = [
-            proxy(
-                entities[0],
-                Aabb::new(Vec2::ZERO, Vec2::splat(2.0)).unwrap(),
-                all,
-            ),
-            proxy(
-                entities[1],
-                Aabb::new(Vec2::splat(0.5), Vec2::splat(1.5)).unwrap(),
-                all,
-            ),
-            proxy(
-                entities[2],
-                Aabb::new(Vec2::splat(4.0), Vec2::splat(5.0)).unwrap(),
-                all,
-            ),
+            proxy(entity, Vec2::ZERO, Vec2::splat(2.0), filter),
+            proxy(entity, Vec2::splat(0.5), Vec2::splat(1.5), filter),
+            proxy(entity, Vec2::splat(4.0), Vec2::splat(5.0), filter),
         ];
-        let mut grid = HashMap::new();
-        let mut pool = Vec::new();
-        let mut oversized = Vec::new();
-        let mut candidates = HashSet::new();
-
-        generate_candidates(
-            &colliders,
-            1.0,
-            &mut grid,
-            &mut pool,
-            &mut oversized,
-            &mut candidates,
-        );
-        assert_eq!(candidates, HashSet::from([(0, 1)]));
-        let allocated_buckets: usize = grid.values().map(Vec::capacity).sum();
-
-        generate_candidates(
-            &colliders,
-            1.0,
-            &mut grid,
-            &mut pool,
-            &mut oversized,
-            &mut candidates,
-        );
-        assert_eq!(candidates, HashSet::from([(0, 1)]));
+        let mut broad_phase = BroadPhase::default();
+        assert_eq!(sorted(broad_phase.update(&colliders, 1.0)), [(0, 1)]);
+        let capacity: usize = broad_phase.grid.values().map(Vec::capacity).sum();
+        assert_eq!(sorted(broad_phase.update(&colliders, 1.0)), [(0, 1)]);
         assert_eq!(
-            allocated_buckets,
-            grid.values().map(Vec::capacity).sum::<usize>()
+            capacity,
+            broad_phase.grid.values().map(Vec::capacity).sum::<usize>()
         );
     }
 
     #[test]
-    fn oversized_colliders_and_filters_are_handled() {
-        let mut world = World::new();
-        let entities = [world.spawn(), world.spawn(), world.spawn()];
-        let layer_a = CollisionLayer::new(0);
-        let layer_b = CollisionLayer::new(1);
+    fn filters_apply_to_oversized_colliders() {
+        let entity = World::new().spawn();
+        let filter = |layer, filters| CollisionFilter {
+            membership: CollisionLayer::new(layer).into(),
+            filters,
+        };
         let colliders = [
             proxy(
-                entities[0],
-                Aabb::new(Vec2::splat(-100.0), Vec2::splat(100.0)).unwrap(),
-                CollisionFilter {
-                    membership: layer_a.into(),
-                    filters: CollisionLayers::ALL,
-                },
+                entity,
+                Vec2::splat(-100.0),
+                Vec2::splat(100.0),
+                filter(0, CollisionLayers::ALL),
             ),
             proxy(
-                entities[1],
-                Aabb::new(Vec2::ZERO, Vec2::ONE).unwrap(),
-                CollisionFilter {
-                    membership: layer_b.into(),
-                    filters: CollisionLayers::ALL,
-                },
+                entity,
+                Vec2::ZERO,
+                Vec2::ONE,
+                filter(1, CollisionLayers::ALL),
             ),
             proxy(
-                entities[2],
-                Aabb::new(Vec2::ZERO, Vec2::ONE).unwrap(),
-                CollisionFilter {
-                    membership: layer_b.into(),
-                    filters: CollisionLayers::NONE,
-                },
+                entity,
+                Vec2::ZERO,
+                Vec2::ONE,
+                filter(1, CollisionLayers::NONE),
             ),
         ];
-        let mut candidates = HashSet::new();
-        generate_candidates(
-            &colliders,
-            1.0,
-            &mut HashMap::new(),
-            &mut Vec::new(),
-            &mut Vec::new(),
-            &mut candidates,
+        assert_eq!(
+            sorted(BroadPhase::default().update(&colliders, 1.0)),
+            [(0, 1)]
         );
-        assert_eq!(candidates, HashSet::from([(0, 1)]));
-    }
-
-    #[test]
-    fn configured_cell_size_changes_spatial_partitioning() {
-        let mut world = World::new();
-        let a = world.spawn();
-        let b = world.spawn();
-        let colliders = [
-            proxy(
-                a,
-                Aabb::new(Vec2::splat(0.1), Vec2::splat(0.2)).unwrap(),
-                CollisionFilter::default(),
-            ),
-            proxy(
-                b,
-                Aabb::new(Vec2::splat(0.8), Vec2::splat(0.9)).unwrap(),
-                CollisionFilter::default(),
-            ),
-        ];
-        let mut candidates = HashSet::new();
-        generate_candidates(
-            &colliders,
-            1.0,
-            &mut HashMap::new(),
-            &mut Vec::new(),
-            &mut Vec::new(),
-            &mut candidates,
-        );
-        assert_eq!(candidates, HashSet::from([(0, 1)]));
-
-        generate_candidates(
-            &colliders,
-            0.25,
-            &mut HashMap::new(),
-            &mut Vec::new(),
-            &mut Vec::new(),
-            &mut candidates,
-        );
-        assert!(candidates.is_empty());
     }
 }

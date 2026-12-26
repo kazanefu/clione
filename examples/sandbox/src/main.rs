@@ -1,7 +1,7 @@
 use clione::{clione_render::Camera, from_ron, prelude::*};
 #[cfg(feature = "parallel")]
 use clione_collision::ParallelCollisionConfig;
-use clione_collision::{Collider, ColliderShape, CollisionEvent, CollisionSet, Rectangle};
+use clione_collision::{Aabb, Collider, ColliderShape, CollisionEvent, CollisionSet};
 
 const VIEW_SIZE: Size = Size::new(80, 24);
 const PLAYER_Y: f32 = 21.0;
@@ -250,10 +250,7 @@ fn collider_from_image_source(source: &ImageSource) -> Collider {
 }
 
 fn bullet_collider() -> Collider {
-    Collider::new(ColliderShape::Rectangle(Rectangle::new(
-        Vec2::ZERO,
-        Vec2::ONE,
-    )))
+    Collider::new(ColliderShape::Aabb(Aabb::new(Vec2::ZERO, Vec2::ONE)))
 }
 
 fn player_input(context: &mut SystemContext) {
@@ -445,7 +442,7 @@ fn move_bullets(context: &mut SystemContext) {
             let direction = if bullet.player_owned { -1.0 } else { 1.0 };
             transform.translation.y += direction * BULLET_SPEED * delta;
             let current_y = transform.translation.y;
-            collider.shape = ColliderShape::Rectangle(Rectangle::new(
+            collider.shape = ColliderShape::Aabb(Aabb::new(
                 Vec2::new(0.0, previous_y.min(current_y) - current_y),
                 Vec2::new(1.0, previous_y.max(current_y) - current_y + 1.0),
             ));
