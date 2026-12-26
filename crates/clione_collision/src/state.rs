@@ -16,8 +16,8 @@ use crate::{
 pub struct CollisionState {
     previous: HashMap<CollisionPair, CollisionContext>,
     current: HashMap<CollisionPair, CollisionContext>,
-    /// The number of colliders in the previous update, used as a capacity hint.
-    collider_count: usize,
+    /// An empty buffer that keeps its allocation between updates.
+    collider_buffer: Vec<ColliderProxy<'static>>,
     broad_phase: BroadPhase,
     #[cfg(feature = "parallel")]
     parallel_results: Vec<Option<(CollisionPair, CollisionContext)>>,
@@ -51,7 +51,7 @@ impl CollisionState {
         _parallel_config: ParallelCollisionConfig,
     ) {
         self.pending_errors.clear();
-        let mut colliders = Vec::with_capacity(self.collider_count);
+        let mut colliders = recycle(std::mem::take(&mut self.collider_buffer));
         for (entity, collider) in collider_query.iter() {
             let pose = Pose::new(entity, global_query, transform_query, parent_query);
             let (origin, axis) = if matches!(collider.shape, ColliderShape::Rectangle(_)) {
@@ -70,7 +70,6 @@ impl CollisionState {
                 Err(kind) => self.pending_errors.push(CollisionError { entity, kind }),
             }
         }
-        self.collider_count = colliders.len();
 
         let candidates = self
             .broad_phase
@@ -113,7 +112,19 @@ impl CollisionState {
 
         std::mem::swap(&mut self.previous, &mut self.current);
         self.current.clear();
+        self.collider_buffer = recycle(colliders);
     }
+}
+
+/// Clears a buffer and changes the lifetime of its items, keeping the allocation.
+///
+/// Collecting a vector's own iterator into the same item layout reuses its memory.
+fn recycle<'a>(mut buffer: Vec<ColliderProxy<'_>>) -> Vec<ColliderProxy<'a>> {
+    buffer.clear();
+    buffer
+        .into_iter()
+        .map(|_| unreachable!("the buffer was cleared"))
+        .collect()
 }
 
 /// The transform that determines where a collider is placed.

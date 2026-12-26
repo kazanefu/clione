@@ -66,6 +66,8 @@ pub enum ScheduleTarget {
     OnExit {
         /// Type identifier of the state resource.
         state_type: TypeId,
+        /// Consumes the pending state transition.
+        consume_transition: TransitionConsumer,
         /// Checks whether the previous state matches.
         matches: PreviousStateMatcher,
     },
@@ -145,6 +147,21 @@ impl IntoScheduleTarget for ScheduleStage {
     }
 }
 
+/// Creates a function that takes the pending transition of [`State<S>`](State).
+fn transition_consumer<S>() -> TransitionConsumer
+where
+    S: PartialEq + Clone + Send + Sync + 'static,
+{
+    Box::new(|world| {
+        world
+            .resource_mut::<State<S>>()
+            .and_then(|state| state.take_transition())
+            .map(|previous| {
+                previous.map(|previous| Box::new(previous) as Box<dyn Any + Send + Sync>)
+            })
+    })
+}
+
 impl<S> IntoScheduleTarget for OnEnter<S>
 where
     S: PartialEq + Clone + Send + Sync + 'static,
@@ -153,14 +170,7 @@ where
         let state = self.0;
         ScheduleTarget::OnEnter {
             state_type: TypeId::of::<S>(),
-            consume_transition: Box::new(|world| {
-                world
-                    .resource_mut::<State<S>>()
-                    .and_then(|state| state.take_transition())
-                    .map(|previous| {
-                        previous.map(|previous| Box::new(previous) as Box<dyn Any + Send + Sync>)
-                    })
-            }),
+            consume_transition: transition_consumer::<S>(),
             matches: Box::new(move |world| {
                 world
                     .resource::<State<S>>()
@@ -178,6 +188,7 @@ where
         let state = self.0;
         ScheduleTarget::OnExit {
             state_type: TypeId::of::<S>(),
+            consume_transition: transition_consumer::<S>(),
             matches: Box::new(move |previous| {
                 previous
                     .downcast_ref::<S>()
@@ -364,6 +375,7 @@ struct ReadOnlyNode {
 }
 
 struct OnEnterNode {
+    id: usize,
     state_type: TypeId,
     consume_transition: TransitionConsumer,
     matches: Box<dyn Fn(&World) -> bool + Send + Sync>,
@@ -371,12 +383,15 @@ struct OnEnterNode {
 }
 
 struct OnExitNode {
+    id: usize,
     state_type: TypeId,
+    consume_transition: TransitionConsumer,
     matches: PreviousStateMatcher,
     system: Box<dyn System>,
 }
 
 struct OnEventNode {
+    id: usize,
     matches: Box<dyn Fn(&World) -> bool + Send + Sync>,
     system: Box<dyn System>,
 }
@@ -472,6 +487,7 @@ impl Schedule {
         M: 'static,
     {
         let system = system.into_system();
+        let lifecycle_id = self.next_lifecycle_id();
         match target.into_schedule_target() {
             ScheduleTarget::Stage(stage) => {
                 let id = self.register_system::<_, F, _>(stage, system, None)?;
@@ -482,6 +498,7 @@ impl Schedule {
                 consume_transition,
                 matches,
             } => self.on_enter_systems.push(OnEnterNode {
+                id: lifecycle_id,
                 state_type,
                 consume_transition,
                 matches,
@@ -489,13 +506,17 @@ impl Schedule {
             }),
             ScheduleTarget::OnExit {
                 state_type,
+                consume_transition,
                 matches,
             } => self.on_exit_systems.push(OnExitNode {
+                id: lifecycle_id,
                 state_type,
+                consume_transition,
                 matches,
                 system: Box::new(system),
             }),
             ScheduleTarget::OnEvent { matches } => self.on_event_systems.push(OnEventNode {
+                id: lifecycle_id,
                 matches,
                 system: Box::new(system),
             }),
@@ -630,7 +651,7 @@ impl Schedule {
             .filter(|&index| (systems[index].matches)(world))
             .collect();
         for index in matching {
-            let system_id = systems[index].system.as_mut() as *mut dyn System as *const () as usize;
+            let system_id = systems[index].id;
             systems[index].system.run_with_id(world, system_id);
             world.flush_commands();
         }
@@ -649,14 +670,22 @@ impl Schedule {
     /// Runs the [`OnExit`] and then the [`OnEnter`] systems of pending state
     /// transitions.
     pub fn run_on_enter(&mut self, world: &mut World) {
-        let systems = &self.on_enter_systems;
+        let consumers = self
+            .on_enter_systems
+            .iter()
+            .map(|node| (node.state_type, &node.consume_transition))
+            .chain(
+                self.on_exit_systems
+                    .iter()
+                    .map(|node| (node.state_type, &node.consume_transition)),
+            );
         let mut transitions = HashMap::new();
-        for node in systems {
-            if transitions.contains_key(&node.state_type) {
+        for (state_type, consume_transition) in consumers {
+            if transitions.contains_key(&state_type) {
                 continue;
             }
-            if let Some(previous) = (node.consume_transition)(world) {
-                transitions.insert(node.state_type, previous);
+            if let Some(previous) = consume_transition(world) {
+                transitions.insert(state_type, previous);
             }
         }
 
@@ -670,7 +699,7 @@ impl Schedule {
             })
             .collect();
         for index in matching {
-            let system_id = systems[index].system.as_mut() as *mut dyn System as *const () as usize;
+            let system_id = systems[index].id;
             systems[index].system.run_with_id(world, system_id);
             world.flush_commands();
         }
@@ -684,7 +713,7 @@ impl Schedule {
             })
             .collect();
         for index in matching {
-            let system_id = systems[index].system.as_mut() as *mut dyn System as *const () as usize;
+            let system_id = systems[index].id;
             systems[index].system.run_with_id(world, system_id);
             world.flush_commands();
         }
@@ -765,6 +794,17 @@ impl Schedule {
             self.dirty_stages[stage_index] = false;
         }
         Ok(&self.execution_order_cache[stage_index])
+    }
+
+    /// Returns an unused identity for a lifecycle system.
+    ///
+    /// Message read positions are stored by identity. These count down from the
+    /// maximum so that they never match the index of a stage system.
+    fn next_lifecycle_id(&self) -> usize {
+        usize::MAX
+            - self.on_enter_systems.len()
+            - self.on_exit_systems.len()
+            - self.on_event_systems.len()
     }
 
     /// Invalidates the cached execution order of every stage.

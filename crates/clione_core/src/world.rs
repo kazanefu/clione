@@ -340,14 +340,14 @@ impl World {
         &mut self,
         entity: Entity,
     ) -> Option<&mut T> {
-        let (signature, row) = self.locations.get(&entity)?.clone();
+        let (signature, row) = self.locations.get(&entity)?;
         let type_id = component_type::<T>();
         let column = self
             .archetypes
-            .get_mut(&signature)?
+            .get_mut(signature)?
             .columns
             .get_mut(&type_id)?;
-        let pointer = column.get_mut_ptr(row) as *mut T;
+        let pointer = column.get_mut_ptr(*row) as *mut T;
         // The mutable world borrow prevents structural changes while this reference exists.
         Some(unsafe { &mut *pointer })
     }
@@ -613,7 +613,7 @@ impl World {
         &mut self,
         entity: Entity,
     ) -> (Vec<ComponentValue>, ColumnTemplates) {
-        let (signature, _) = self
+        let (signature, row) = self
             .locations
             .remove(&entity)
             .expect("live entity has a location");
@@ -623,8 +623,14 @@ impl World {
             .iter()
             .map(|(type_id, column)| (*type_id, column.empty()))
             .collect();
-        let values = archetype.remove_entity(entity).unwrap();
-        self.refresh_locations(&signature);
+        debug_assert_eq!(archetype.entities[row], entity);
+        let values = archetype.swap_remove_row(row);
+        if let Some(moved) = archetype.entities.get(row) {
+            self.locations
+                .get_mut(moved)
+                .expect("live entity has a location")
+                .1 = row;
+        }
         (values, columns)
     }
 
@@ -657,14 +663,6 @@ impl World {
             signature.to_vec(),
             Archetype::new(signature.to_vec(), columns),
         );
-    }
-
-    /// Updates the stored rows of all entities in one archetype.
-    fn refresh_locations(&mut self, signature: &[TypeId]) {
-        let archetype = self.archetypes.get(signature).unwrap();
-        for (row, entity) in archetype.entities.iter().copied().enumerate() {
-            self.locations.insert(entity, (signature.to_vec(), row));
-        }
     }
 
     fn mark_component_changed(&mut self, entity: Entity, type_id: TypeId, added: bool) {

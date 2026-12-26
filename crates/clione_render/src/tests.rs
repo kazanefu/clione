@@ -209,3 +209,11 @@ fn output_frame_preserves_lower_glyph_for_glyph_transparency() {
     assert_eq!(cell.glyph, Some('A'));
     assert_eq!(cell.foreground, Color::Rgb { r: 1, g: 2, b: 3 });
 }
+
+#[test]
+fn raw_text_can_exceed_65535_cells() {
+    let text = vec!["a".repeat(300); 300].join("\n");
+    let image = Image::from_raw_text(&text);
+    assert_eq!(image.size, Size::new(300, 300));
+    assert_eq!(image.cells.len(), 90_000);
+}

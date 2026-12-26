@@ -8,7 +8,8 @@ use crate::Entity;
 /// A type-erased column that stores one component type of an archetype.
 pub(crate) trait Column: Any + Send + Sync {
     fn empty(&self) -> Box<dyn Column>;
-    fn remove_value(&mut self, row: usize) -> Box<dyn Any + Send + Sync>;
+    /// Removes a value and moves the last one into its row.
+    fn swap_remove_value(&mut self, row: usize) -> Box<dyn Any + Send + Sync>;
     fn push_value(&mut self, value: Box<dyn Any + Send + Sync>);
     fn get_ptr(&self, row: usize) -> *const ();
     fn get_mut_ptr(&mut self, row: usize) -> *mut ();
@@ -25,8 +26,8 @@ impl<T: 'static + Send + Sync> Column for TypedColumn<T> {
         Box::new(Self { values: Vec::new() })
     }
 
-    fn remove_value(&mut self, row: usize) -> Box<dyn Any + Send + Sync> {
-        Box::new(self.values.remove(row))
+    fn swap_remove_value(&mut self, row: usize) -> Box<dyn Any + Send + Sync> {
+        Box::new(self.values.swap_remove(row))
     }
 
     fn push_value(&mut self, value: Box<dyn Any + Send + Sync>) {
@@ -80,16 +81,13 @@ impl Archetype {
         }
     }
 
-    /// Removes an entity and returns its component values.
-    pub(crate) fn remove_entity(
+    /// Removes the entity in a row and returns its component values.
+    ///
+    /// The last entity, if it is another one, moves into the free row.
+    pub(crate) fn swap_remove_row(
         &mut self,
-        entity: Entity,
-    ) -> Option<Vec<(TypeId, Box<dyn Any + Send + Sync>)>> {
-        let row = self
-            .entities
-            .iter()
-            .position(|candidate| *candidate == entity)?;
-
+        row: usize,
+    ) -> Vec<(TypeId, Box<dyn Any + Send + Sync>)> {
         let values = self
             .types
             .iter()
@@ -99,12 +97,13 @@ impl Archetype {
                     self.columns
                         .get_mut(type_id)
                         .expect("archetype has a column for every component")
-                        .remove_value(row),
+                        .swap_remove_value(row),
                 )
             })
             .collect();
+        // Must reorder rows in the same way as the columns above.
         self.entities.swap_remove(row);
-        Some(values)
+        values
     }
 }
 

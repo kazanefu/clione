@@ -31,7 +31,7 @@ impl Image {
             .max()
             .unwrap_or(0) as u16;
 
-        let mut cells = Vec::with_capacity((width * height) as usize);
+        let mut cells = Vec::with_capacity(usize::from(width) * usize::from(height));
         for line in lines {
             for ch in line.chars() {
                 cells.push(Cell::new(ch));

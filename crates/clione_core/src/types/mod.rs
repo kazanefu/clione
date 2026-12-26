@@ -82,9 +82,10 @@ impl Color {
     pub const fn convert_to_rgb(self) -> Self {
         match self {
             Self::Indexed(index) => {
-                let r = (index >> 5) * 255 / 7;
-                let g = ((index >> 2) & 0b111) * 255 / 7;
-                let b = (index & 0b11) * 255 / 3;
+                let index = index as u16;
+                let r = ((index >> 5) * 255 / 7) as u8;
+                let g = (((index >> 2) & 0b111) * 255 / 7) as u8;
+                let b = ((index & 0b11) * 255 / 3) as u8;
                 Self::Rgb { r, g, b }
             }
             Self::Rgb { .. } => self,

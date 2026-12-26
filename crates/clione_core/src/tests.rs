@@ -729,3 +729,163 @@ fn add_child_queues_child_addition() {
     let parent_component = world.get::<Parent>(child).unwrap();
     assert_eq!(parent_component.0, parent);
 }
+
+#[test]
+fn removing_rows_keeps_components_with_their_entities() {
+    let mut world = World::new();
+    let entities: Vec<_> = (0..6_u32)
+        .map(|value| {
+            let entity = world.spawn();
+            world.insert(entity, value);
+            world.insert(entity, value.to_string());
+            entity
+        })
+        .collect();
+
+    world.despawn(entities[0]);
+    world.remove::<String>(entities[2]);
+    world.insert(entities[3], 'x');
+
+    for value in 1..6_u32 {
+        let entity = entities[value as usize];
+        assert_eq!(world.get::<u32>(entity), Some(&value));
+        let text = (value != 2).then(|| value.to_string());
+        assert_eq!(world.get::<String>(entity), text.as_ref());
+    }
+}
+
+#[test]
+fn mutable_query_continues_after_filtered_entities() {
+    let mut world = World::new();
+    for value in 0..4_u32 {
+        let entity = world.spawn();
+        world.insert(entity, value);
+        if value % 2 == 0 {
+            world.insert(entity, 'x');
+        }
+    }
+
+    let mut query = world.query_mut::<(&mut u32, Without<char>)>();
+    let values: Vec<_> = query.iter_mut().map(|(_, (value, _))| *value).collect();
+    assert_eq!(values, [1, 3]);
+}
+
+#[test]
+fn on_exit_runs_without_an_on_enter_system() {
+    let mut app = App::new();
+    app.init_state(1_u8);
+    app.insert_resource(0_u32);
+    app.add_systems(OnExit(1_u8), |world: &mut World| {
+        *world.resource_mut::<u32>().unwrap() += 1;
+    });
+
+    app.update();
+    assert_eq!(app.world().resource::<u32>(), Some(&0));
+    app.world_mut().resource_mut::<State<u8>>().unwrap().set(2);
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<u32>(), Some(&1));
+}
+
+#[test]
+fn message_lifecycle_systems_have_independent_readers() {
+    fn read(context: &mut SystemContext, weight: u32) {
+        let count = context.message_reader::<char>().unwrap().read().count() as u32;
+        *context.resource_mut::<u32>().unwrap() += count * weight;
+    }
+
+    let mut app = App::new();
+    app.add_message::<char>();
+    app.insert_resource(0_u32);
+    app.add_systems(OnMessage::<char>::new(), |context: &mut SystemContext| {
+        read(context, 1);
+    });
+    app.add_systems(OnMessage::<char>::new(), |context: &mut SystemContext| {
+        read(context, 10);
+    });
+
+    app.world_mut().send_message('a');
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<u32>(), Some(&11));
+}
+
+#[test]
+fn every_indexed_color_converts_to_rgb() {
+    for index in 0..=u8::MAX {
+        assert!(matches!(
+            Color::Indexed(index).convert_to_rgb(),
+            Color::Rgb { .. }
+        ));
+    }
+    assert_eq!(Color::Indexed(0).convert_to_rgb(), Color::rgb(0, 0, 0));
+    assert_eq!(
+        Color::Indexed(255).convert_to_rgb(),
+        Color::rgb(255, 255, 255)
+    );
+}
+
+#[test]
+fn random_structural_changes_match_a_simple_model() {
+    type Model = Vec<(Entity, Option<u32>, Option<String>)>;
+
+    let mut world = World::new();
+    let mut model = Model::new();
+    let mut seed = 1_u64;
+    let mut random = |limit: usize| {
+        // A linear congruential generator keeps the test reproducible.
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) as usize % limit
+    };
+
+    for step in 0..5_000_u32 {
+        if model.len() < 5 || (model.len() < 40 && random(4) == 0) {
+            model.push((world.spawn(), None, None));
+        }
+        let index = random(model.len());
+        let entity = model[index].0;
+        match random(5) {
+            0 => {
+                world.insert(entity, step);
+                model[index].1 = Some(step);
+            }
+            1 => {
+                world.insert(entity, step.to_string());
+                model[index].2 = Some(step.to_string());
+            }
+            2 => assert_eq!(world.remove::<u32>(entity), model[index].1.take()),
+            3 => assert_eq!(world.remove::<String>(entity), model[index].2.take()),
+            _ => {
+                assert!(world.despawn(entity));
+                model.swap_remove(index);
+            }
+        }
+        for (entity, number, text) in &model {
+            assert_eq!(world.get::<u32>(*entity), number.as_ref());
+            assert_eq!(world.get::<String>(*entity), text.as_ref());
+        }
+    }
+}
+
+#[test]
+fn mutable_queries_mark_only_mutably_accessed_components() {
+    let mut world = World::new();
+    let entity = world.spawn();
+    world.insert(entity, 1_u32);
+    world.insert(entity, 'a');
+    let filtered = world.spawn();
+    world.insert(filtered, 2_u32);
+
+    world.clear_component_changes();
+    assert_eq!(world.query_mut::<(&mut u32, &char)>().iter_mut().count(), 1);
+    assert!(world.is_entity_component_changed::<u32>(entity));
+    assert!(!world.is_entity_component_changed::<char>(entity));
+    assert!(!world.is_entity_component_changed::<u32>(filtered));
+
+    world.clear_component_changes();
+    assert!(world.query_mut::<&mut u32>().get_mut(filtered).is_some());
+    assert!(world.is_entity_component_changed::<u32>(filtered));
+    assert!(!world.is_entity_component_changed::<u32>(entity));
+}

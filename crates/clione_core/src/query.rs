@@ -389,6 +389,8 @@ impl<'world, Q: QuerySpec<'world>> Query<'world, Q> {
 pub struct QueryMut<'world, Q: QueryMutSpec<'world>> {
     world: *mut World,
     entities: Vec<Entity>,
+    /// The mutably accessed types, listed once instead of for every item.
+    mutable_types: Vec<TypeId>,
     marker: PhantomData<&'world mut Q>,
 }
 
@@ -398,6 +400,7 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         Self {
             world: world as *mut World,
             entities,
+            mutable_types: Q::mutable_component_types(),
             marker: PhantomData,
         }
     }
@@ -407,6 +410,7 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         Self {
             world,
             entities,
+            mutable_types: Q::mutable_component_types(),
             marker: PhantomData,
         }
     }
@@ -418,13 +422,14 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
         QueryMutIter {
             world: self.world,
             entities: self.entities.iter().copied(),
+            mutable_types: &self.mutable_types,
             marker: PhantomData,
         }
     }
 
     /// Returns the item of one entity, or `None` if it does not match.
     pub fn get_mut(&mut self, entity: Entity) -> Option<Q::Item> {
-        unsafe { fetch_mut_at::<Q>(self.world, entity) }
+        unsafe { fetch_mut_at::<Q>(self.world, entity, &self.mutable_types) }
     }
 
     /// Returns the number of candidate entities captured when the query was created.
@@ -446,6 +451,7 @@ impl<'world, Q: QueryMutSpec<'world>> QueryMut<'world, Q> {
 pub struct QueryMutIter<'query, 'world, Q: QueryMutSpec<'world>> {
     world: *mut World,
     entities: std::iter::Copied<std::slice::Iter<'query, Entity>>,
+    mutable_types: &'query [TypeId],
     marker: PhantomData<&'world mut Q>,
 }
 
@@ -453,8 +459,12 @@ impl<'query, 'world, Q: QueryMutSpec<'world>> Iterator for QueryMutIter<'query, 
     type Item = (Entity, Q::Item);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let entity = self.entities.next()?;
-        Some((entity, unsafe { fetch_mut_at::<Q>(self.world, entity) }?))
+        // Skip entities rejected by a filter instead of ending the iteration.
+        let (world, mutable_types) = (self.world, self.mutable_types);
+        self.entities.find_map(|entity| {
+            let item = unsafe { fetch_mut_at::<Q>(world, entity, mutable_types) }?;
+            Some((entity, item))
+        })
     }
 }
 
@@ -467,9 +477,10 @@ impl<'query, 'world, Q: QueryMutSpec<'world>> Iterator for QueryMutIter<'query, 
 unsafe fn fetch_mut_at<'world, Q: QueryMutSpec<'world>>(
     world: *mut World,
     entity: Entity,
+    mutable_types: &[TypeId],
 ) -> Option<Q::Item> {
     let item = unsafe { Q::fetch(&mut *world, entity) }?;
-    for type_id in Q::mutable_component_types() {
+    for &type_id in mutable_types {
         unsafe { (&mut *world).mark_component_type_changed(entity, type_id) };
     }
     Some(item)
