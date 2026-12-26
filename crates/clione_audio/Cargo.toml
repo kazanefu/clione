@@ -13,3 +13,10 @@ categories = ["game-development"]
 
 [dependencies]
 clione_core.workspace = true
+rodio = { version = "0.22.2", default-features = false, features = [
+    "playback",
+    "wav",
+    "vorbis",
+    "flac",
+    "mp3",
+] }

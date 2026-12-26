@@ -1,0 +1,10 @@
+[package]
+name = "sandbox_audio"
+edition = "2024"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+clione.workspace = true
+clione_audio.workspace = true
